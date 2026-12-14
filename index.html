@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BKS SmartCheck</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{--bg:#fff;--fg:#0f172a;--mut:#64748b;--bd:#cbd5e1;--pri:#0b2a5b;--onpri:#fff;--ok:#16a34a;--bad:#dc2626;--card:#f8fafc;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--fg:#e2e8f0;--mut:#94a3b8;--bd:#334155;--pri:#3b6fd4;--card:#111a2e}}
+:root[data-theme="dark"]{--bg:#0b1220;--fg:#e2e8f0;--mut:#94a3b8;--bd:#334155;--pri:#3b6fd4;--card:#111a2e}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--pri);color:var(--onpri);padding:12px 16px;font-weight:700;font-size:20px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+nav{display:flex;gap:6px;padding:8px 12px;flex-wrap:wrap}
+nav button,.btn{border:2px solid var(--pri);background:transparent;color:var(--pri);border-radius:12px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer}
+nav button.on,.btn.pri{background:var(--pri);color:var(--onpri)}
+main{max-width:760px;margin:0 auto;padding:12px}
+input,select{width:100%;border:2px solid var(--bd);border-radius:12px;padding:14px;font:inherit;background:var(--bg);color:var(--fg)}
+.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}.row>*{flex:1;min-width:130px}
+.card{border:2px solid var(--bd);border-radius:16px;padding:14px;margin:10px 0;background:var(--card)}
+.name{font-size:24px;font-weight:700;color:var(--pri)}
+.msg{border-radius:14px;padding:16px;font-size:22px;font-weight:700;color:#fff;margin:10px 0}
+.ok{background:var(--ok)}.warn{background:var(--bad)}.err{background:#475569}
+.go{width:100%;background:var(--ok);color:#fff;border:0;border-radius:14px;padding:20px;font-size:30px;font-weight:800;cursor:pointer;margin-top:8px}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.stat div{border:2px solid var(--bd);border-radius:14px;padding:12px}.stat b{display:block;font-size:34px;color:var(--pri)}
+.mut{color:var(--mut);font-size:15px}.hide{display:none}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px solid var(--bd);padding:6px;text-align:left}
+.sc{overflow-x:auto}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px 16px;margin:10px 0}.g span{display:block;color:var(--mut);font-size:14px}.g div div{font-weight:600}.badge{display:inline-block;border-radius:999px;padding:4px 14px;font-size:16px;font-weight:800;color:#fff}
+#slip{display:none}footer{text-align:center;color:var(--mut);font-size:14px;padding:16px}.pw{background:var(--pri);color:var(--onpri);text-align:center;font-size:14px;font-weight:700;letter-spacing:.5px;padding:5px 8px}#slip .pwr{text-align:center;font-size:11pt;font-weight:700;letter-spacing:1px;margin-bottom:2mm}
+@page{size:176mm 250mm;margin:6mm}
+@media print{html,body{background:#fff!important;color:#000!important}.pw,header,nav,main,footer{display:none!important}#slip{display:block!important;font-size:14pt;color:#000;break-inside:avoid;page-break-inside:avoid;max-height:236mm;overflow:hidden}#slip h1{font-size:20pt;margin:0 0 4mm;border-bottom:2px solid #000;padding-bottom:3mm}#slip .nm{font-size:26pt;font-weight:800;margin:4mm 0}#slip .ap{display:inline-block;border:2px solid #000;padding:1mm 4mm;font-weight:800;margin-bottom:4mm}#slip table{width:100%;font-size:14pt}#slip td{border-bottom:1px solid #999;padding:2mm 1mm;vertical-align:top}#slip td:first-child{width:38%;font-weight:700}#slip .ft{margin-top:6mm;font-size:10pt;text-align:center}#slip.b4{font-size:22pt;max-height:340mm}#slip.b4 .nm{font-size:44pt}#slip.b4 h1{font-size:28pt}#slip.b4 table{font-size:24pt}#slip.b4 td{padding:5mm 2mm}#slip.b4 .ap{font-size:24pt}#slip.b4 .ft{font-size:13pt}}
+
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.hide{display:none!important}
+header{align-items:center}th{text-align:left;color:var(--mut);font-weight:600}
+@media print{#login,#app{display:none!important}}
+</style><style id="pg"></style></head><body>
+<div class="pw">Powered by BKS IT</div>
+<main id="login">
+  <h2 style="color:var(--pri)">BKS SmartCheck login</h2>
+  <input id="lu" placeholder="Username" autocomplete="username" autocapitalize="none">
+  <input id="lp" type="password" placeholder="Password" autocomplete="current-password" style="margin-top:8px">
+  <select id="ld" style="margin-top:8px"></select>
+  <div id="lm"></div>
+  <button class="go" id="lgo" style="background:var(--pri);font-size:22px">Sign in</button>
+</main>
+<div id="app" class="hide">
+<header><span>BKS SmartCheck</span><span id="who" style="font-size:15px;font-weight:400"></span><button class="btn" id="out" style="color:#fff;border-color:#fff;padding:6px 12px">Sign out</button></header>
+<nav id="tabs"></nav>
+<main>
+<section id="p-check">
+  <div id="prow" style="display:flex;gap:10px;align-items:center;margin:4px 0;flex-wrap:wrap"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="ptick" style="width:28px;height:28px"> Print slip after check-in</label><select id="psize" style="width:auto;flex:1;min-width:200px"><option value="b5">B5 · full details</option><option value="b4">B4 · name, age, mobile, ID</option></select></div>
+  <div class="row"><button class="btn pri" id="m-cpr">National ID / CPR</button><button class="btn" id="m-mob">Mobile</button></div>
+  <form id="f" class="row"><input id="q" autocomplete="off" placeholder="Type or scan National ID"><button class="btn pri" style="flex:0 0 100px">Find</button></form>
+  <button class="btn" id="scanbtn" style="width:100%">Scan QR code</button>
+  <div id="reader" style="width:100%;margin-top:8px"></div>
+  <div id="msg"></div><div id="res"></div>
+</section>
+<section id="p-spot" class="hide">
+  <h3 style="color:var(--pri)">Spot registration</h3>
+  <div class="g2" id="spotf"></div>
+  <label style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="s_paid" style="width:28px;height:28px" checked> Payment received now at this desk</label>
+  <div id="spotmsg"></div>
+  <button class="go" id="spotgo" style="background:var(--pri);font-size:24px">Register</button>
+</section>
+<section id="p-dash" class="hide">
+  <div class="stat" id="stat"></div>
+  <h3>By age group</h3><div id="age"></div>
+  <h3>Check-ins by desk</h3><div id="bydesk"></div>
+  <h3>Payments accepted by desk</h3><div id="paydesk"></div>
+  <h3>Latest check-ins</h3><div class="sc" id="latest"></div>
+</section>
+<section id="p-admin" class="hide">
+  <div class="card"><b>1. Import registrations from Excel</b>
+    <p class="mut">Choose the Jotform Excel report (.xlsx or .csv). Importing again adds new people and updates details. Existing check-ins and payments accepted at desks are kept. Full National IDs are never stored, only a secure hash and the last 4 digits.</p>
+    <input type="file" id="file" accept=".xlsx,.xls,.csv"><div id="imp"></div></div>
+  <div class="card"><b>2. Reports</b><div class="row" id="reports"></div></div>
+  <div class="card"><b>3. Users</b><div class="sc" id="ulist"></div>
+    <p class="mut">Add a user, or type an existing username to change name, role, password or disable.</p>
+    <div class="g2"><input id="u_un" placeholder="Username"><input id="u_name" placeholder="Full name"><select id="u_role"><option value="volunteer">Volunteer</option><option value="admin">Admin</option></select><input id="u_pw" type="password" placeholder="Password (min 8)"></div>
+    <label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="u_act" style="width:28px;height:28px" checked> Active</label>
+    <button class="btn pri" id="u_go">Save user</button><div id="umsg" class="mut"></div></div>
+  <div class="card"><b>4. Desks</b><div id="dlist" class="mut"></div><div class="row"><input id="d_name" placeholder="New desk name"><button class="btn" id="d_go" style="flex:0 0 120px">Add desk</button></div></div>
+</section>
+</main>
+</div>
+<footer>© 2026 BKS IT. All rights reserved.</footer>
+<div id="slip"></div>
+
+<script>(function(){
+var $=function(i){return document.getElementById(i)};
+var ME=null,mode="cpr",shown=[],last={q:"",m:"cpr"},scanner=null,busy=false,dashT=null;
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fmt(t){return t?new Date(t).toLocaleString():""}
+function say(t,s){$("msg").innerHTML=s?'<div class="msg '+t+'">'+esc(s)+"</div>":""}
+async function api(p,b){var r=await fetch(p,{method:b?"POST":"GET",headers:b?{"Content-Type":"application/json"}:{},body:b?JSON.stringify(b):undefined});var j=await r.json().catch(function(){return{}});
+  if(r.status===401&&p!=="/api/login"){showLogin();throw new Error("Please log in again")}
+  if(!r.ok){var e=new Error(j.error||r.statusText);e.data=j;e.status=r.status;throw e}return j}
+
+/* login */
+async function showLogin(){$("app").classList.add("hide");$("login").classList.remove("hide");clearInterval(dashT);
+  try{var d=await fetch("/api/desks").then(function(r){return r.json()});$("ld").innerHTML=d.map(function(n){return"<option>"+esc(n)+"</option>"}).join("")}catch(e){}
+  var sd=localStorage.getItem("bks_desk");if(sd)$("ld").value=sd}
+async function login(){$("lm").innerHTML="";try{ME=await api("/api/login",{username:$("lu").value,password:$("lp").value,desk:$("ld").value});localStorage.setItem("bks_desk",ME.desk);$("lp").value="";start()}catch(e){$("lm").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}}
+$("lgo").onclick=login;$("lp").onkeydown=function(e){if(e.key==="Enter")login()};
+$("out").onclick=async function(){await api("/api/logout",{}).catch(function(){});showLogin()};
+
+/* tabs */
+function start(){$("login").classList.add("hide");$("app").classList.remove("hide");$("who").textContent=ME.name+" · "+ME.desk+" · "+ME.role;
+  var T=[["check","Check-in"],["spot","Spot registration"]];if(ME.role==="admin"){T.push(["dash","Dashboard"]);T.push(["admin","Admin"])}
+  $("tabs").innerHTML="";T.forEach(function(t){var b=document.createElement("button");b.textContent=t[1];b.dataset.t=t[0];b.onclick=function(){tab(t[0])};$("tabs").appendChild(b)});
+  $("ptick").checked=localStorage.getItem("bks_print")==="1";$("psize").value=localStorage.getItem("bks_psize")==="b4"?"b4":"b5";
+  tab("check")}
+$("ptick").onchange=function(){localStorage.setItem("bks_print",this.checked?"1":"0")};
+$("psize").onchange=function(){localStorage.setItem("bks_psize",this.value)};
+function tab(n){["check","spot","dash","admin"].forEach(function(x){$("p-"+x).classList.toggle("hide",x!==n)});[].forEach.call($("tabs").children,function(b){b.classList.toggle("on",b.dataset.t===n)});
+  clearInterval(dashT);if(n==="dash"){dash();dashT=setInterval(dash,5000)}if(n==="admin")adminLoad();if(n==="check")$("q").focus()}
+
+/* search */
+function setMode(m){mode=m;$("m-cpr").classList.toggle("pri",m==="cpr");$("m-mob").classList.toggle("pri",m==="mob");$("q").placeholder=m==="cpr"?"Type or scan National ID":"Mobile number";$("q").inputMode=m==="mob"?"tel":"text";$("q").value="";$("q").focus()}
+$("m-cpr").onclick=function(){setMode("cpr")};$("m-mob").onclick=function(){setMode("mob")};
+async function find(v,m,quiet){last={q:v,m:m};if(!quiet)say("","");
+  try{var r=await api("/api/search?mode="+m+"&q="+encodeURIComponent(v));if(!quiet&&!r.results.length)say("err","No registration found.");render(r.results)}catch(e){if(!quiet)say("err",e.message)}}
+$("f").onsubmit=function(e){e.preventDefault();find($("q").value,mode)};
+function fld(l,v){return'<div><span>'+l+'</span><div>'+(esc(v)||"—")+"</div></div>"}
+function render(list){shown=list;$("res").innerHTML=list.map(function(r,i){
+  var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(ME.role==="admin"?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span> <button class="btn" data-pay="'+r.id+'" style="padding:8px 14px">Accept payment at '+esc(ME.desk)+"</button>";
+  return'<div class="card"><div class="name"><b>'+esc(r.first||r.name)+"</b> <b>"+esc(r.last||"")+"</b></div>"+
+  '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.approved?"ok":"bad")+')">'+(r.approved?"APPROVED":"NOT APPROVED"+(r.status?" · "+esc(r.status):""))+"</span>"+(r.source==="spot"?' <span class="mut">spot registration</span>':"")+"</div>"+
+  '<div class="g">'+fld("Date of birth",r.dob)+fld("Age",r.ageyrs?r.ageyrs+" years":"")+fld("Age group",r.age)+fld("Gender",r.gender)+fld("School name",r.school)+fld("WhatsApp number",r.whatsapp)+fld("Mobile",r.mobile)+fld("Registration ID",r.regid)+fld("National ID",r.cpr)+fld("Parent name",r.parent)+fld("Country of residence",r.country)+fld("Payment method",r.pay)+"</div>"+
+  '<div style="margin:8px 0">Payment: '+pay+"</div>"+
+  (r.att?'<div class="msg warn">ALREADY CHECKED IN '+esc(fmt(r.att.at))+"<br>"+esc(r.att.desk)+" · "+esc(r.att.vol)+'</div><button class="btn" data-p="'+i+'" style="width:100%;margin-top:6px">Reprint slip</button>':r.approved?'<button class="go" data-i="'+i+'">CHECK IN</button>':'<div class="msg warn">NOT ELIGIBLE FOR CHECK IN<br><span style="font-size:16px">This registration is not approved.</span></div>')+"</div>"}).join("")}
+$("res").onclick=async function(e){if(busy)return;var t;
+  if(t=e.target.closest("button[data-p]")){var pr=shown[+t.dataset.p];slip(pr,pr.att);return}
+  if(t=e.target.closest("button[data-pay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.pay,status:"Paid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
+  if(t=e.target.closest("button[data-unpay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.unpay,status:"Unpaid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
+  if(t=e.target.closest("button.go")){var r=shown[+t.dataset.i];busy=true;
+    try{var x=await api("/api/checkin",{id:r.id});
+      if(x.result==="checked_in"){say("ok","✔ "+(r.first||r.name||"")+" "+(r.last||"")+" checked in");render([]);$("q").value="";$("q").focus();if(localStorage.getItem("bks_print")==="1")slip(r,x)}
+      else{say("warn","ALREADY CHECKED IN at "+fmt(x.at)+" — "+x.desk+" by "+x.vol);await find(last.q,last.m,true)}}
+    catch(x){say("err",x.message)}busy=false}};
+setInterval(function(){if(!busy&&ME&&!$("p-check").classList.contains("hide")&&shown.length&&last.q)find(last.q,last.m,true)},4000);
+
+/* scanner */
+$("scanbtn").onclick=function(){
+  if(scanner){scanner.stop().catch(function(){});scanner=null;$("scanbtn").textContent="Scan QR code";return}
+  if(!window.Html5Qrcode){say("err","Scanner library did not load.");return}
+  scanner=new Html5Qrcode("reader");$("scanbtn").textContent="Close camera";
+  scanner.start({facingMode:"environment"},{fps:10,qrbox:250},function(t){scanner.stop().catch(function(){});scanner=null;$("scanbtn").textContent="Scan QR code";setMode("cpr");find(t,"cpr")},function(){})
+   .catch(function(){scanner=null;$("scanbtn").textContent="Scan QR code";say("err","Camera unavailable. Camera needs HTTPS and permission. Type the National ID instead.")})};
+
+/* slip printing */
+function slip(r,a){var b4=localStorage.getItem("bks_psize")==="b4";
+  $("pg").textContent=b4?"@page{size:250mm 353mm;margin:6mm}":"@page{size:176mm 250mm;margin:6mm}";$("slip").className=b4?"b4":"";
+  var rows=b4?[["Age group",r.age],["Age",r.ageyrs?r.ageyrs+" years":""],["Mobile",r.mobile],["Registration ID",r.regid],["CPR",r.cpr],["Status","CHECKED IN"]]
+   :[["Registration ID",r.regid],["Date of birth",r.dob],["Age",r.ageyrs?r.ageyrs+" years":""],["Age group",r.age],["Gender",r.gender],["School",r.school],["WhatsApp",r.whatsapp],["Mobile",r.mobile],["National ID",r.cpr],["Parent",r.parent],["Country",r.country],["Payment",r.paid?"Paid · "+(r.payDesk||""):"Unpaid"],["Checked in",fmt(a.at)],["Desk",a.desk],["Volunteer",a.vol]];
+  $("slip").innerHTML='<div class="pwr">Powered by BKS IT</div><h1>BKS · Registration slip</h1><div class="nm">'+esc(r.first||r.name)+" "+esc(r.last||"")+'</div><div class="ap">APPROVED · CHECKED IN</div><table>'+rows.map(function(x){return"<tr><td>"+x[0]+"</td><td>"+(esc(x[1])||"—")+"</td></tr>"}).join("")+'</table><div class="ft">© 2026 BKS IT. All rights reserved.</div>';
+  setTimeout(function(){window.print()},50)}
+
+/* spot registration */
+var SF=[["first","First name *"],["last","Last name *"],["nid","National ID / CPR *"],["mobile","Mobile *"],["whatsapp","WhatsApp number"],["dob","Date of birth","date"],["gender","Gender","select:Male,Female"],["school","School name"],["age","Age group"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method","select:Cash,Card,BenefitPay,Other"]];
+$("spotf").innerHTML=SF.map(function(f){var s=f[2]&&f[2].indexOf("select:")===0;return"<div><span class='mut'>"+f[1]+"</span>"+(s?"<select id='s_"+f[0]+"'><option value=''>—</option>"+f[2].slice(7).split(",").map(function(o){return"<option>"+o+"</option>"}).join("")+"</select>":"<input id='s_"+f[0]+"' type='"+(f[2]||"text")+"' autocomplete='off'>")+"</div>"}).join("");
+async function spot(force){var b={force:force,paidNow:$("s_paid").checked};SF.forEach(function(f){b[f[0]]=$("s_"+f[0]).value.trim()});$("spotmsg").innerHTML="";
+  try{var r=await api("/api/spot",b);SF.forEach(function(f){$("s_"+f[0]).value=""});tab("check");say("ok","Spot registration created: "+r.result.regid);render([r.result]);last={q:"",m:"cpr"}}
+  catch(e){if(e.data&&e.data.duplicate)$("spotmsg").innerHTML='<div class="msg warn">'+esc(e.message)+'<br><button class="btn" id="sforce" style="color:#fff;border-color:#fff;margin-top:8px">Register anyway</button></div>';else $("spotmsg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>";
+    var fb=$("sforce");if(fb)fb.onclick=function(){spot(true)}}}
+$("spotgo").onclick=function(){spot(false)};
+
+/* dashboard */
+async function dash(){try{var s=await api("/api/stats");
+  $("stat").innerHTML=[["Registrations",s.total],["Approved",s.approved],["Not approved",s.total-s.approved],["Checked in",s.checkedIn],["Awaiting check-in",Math.max(s.approved-s.checkedIn,0)],["Attendance of approved",(s.approved?Math.round(s.checkedIn/s.approved*1000)/10:0)+"%"],["Paid",s.paid],["Unpaid",s.total-s.paid],["Spot registrations",s.spot]].map(function(x){return"<div>"+x[0]+"<b>"+x[1]+"</b></div>"}).join("");
+  $("age").innerHTML=Object.keys(s.byAge).map(function(k){return"<div>"+esc(k)+": "+s.byAge[k].in+" / "+s.byAge[k].total+"</div>"}).join("")||'<span class="mut">No data</span>';
+  $("bydesk").innerHTML=Object.keys(s.byDesk).map(function(k){return"<div>"+esc(k)+": "+s.byDesk[k]+"</div>"}).join("")||'<span class="mut">None yet</span>';
+  $("paydesk").innerHTML=Object.keys(s.payDesk).map(function(k){return"<div>"+esc(k)+": "+s.payDesk[k]+" payments</div>"}).join("")||'<span class="mut">None yet</span>';
+  $("latest").innerHTML="<table>"+s.latest.map(function(l){return"<tr><td>"+esc(new Date(l.at).toLocaleTimeString())+"</td><td>"+esc(l.name)+"</td><td>"+esc(l.desk)+"</td><td>"+esc(l.vol)+"</td></tr>"}).join("")+"</table>"}catch(e){}}
+
+/* admin: import */
+var RULES=[["status",/approv|^\s*(registration\s*|application\s*)?status\s*$/i],["nid",/national\s*id|cpr/i],["country",/^\s*country of residence\s*$/i],["regid",/registration\s*id/i],["parent",/parent/i],["dob",/date of birth|dob|birth/i],["age",/age\s*group/i],["ageyrs",/^\s*age\s*(\(.*\))?\s*$/i],["gender",/gender|^\s*sex/i],["school",/school/i],["whatsapp",/whats\s*app/i],["paystatus",/payment\s*status|^\s*paid\s*$/i],["pay",/payment/i],["mobile",/^\s*(mob|mobile|phone)/i],["first",/^\s*first\s*name/i],["last",/^\s*last\s*name/i],["name",/^\s*(full\s*)?name\s*$/i]];
+function mapH(h){var m={},u={};h.forEach(function(x,i){var r=RULES.find(function(r){return!u[r[0]]&&r[1].test(x)});if(r){m[i]=r[0];u[r[0]]=1}});return m}
+$("file").onchange=function(){var f=this.files[0];if(!f)return;if(!window.XLSX){$("imp").innerHTML='<div class="msg err">Excel library did not load. Check the internet connection.</div>';return}
+  var rd=new FileReader();rd.onload=function(){var wb=XLSX.read(rd.result,{type:"array"});var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:""});
+    var hi=rows.findIndex(function(r){return r.some(function(c){return/national\s*id|cpr/i.test(c)})});if(hi<0)hi=0;var m=mapH(rows[hi].map(String)),vals=Object.keys(m).map(function(k){return m[k]});
+    var out=[];rows.slice(hi+1).forEach(function(r){if(!r.some(function(c){return String(c).trim()}))return;var o={};Object.keys(m).forEach(function(c){o[m[c]]=String(r[c]||"").trim()});out.push(o)});
+    var ap=out.filter(function(o){return/^\s*approved\s*$/i.test(o.status||"")}).length,miss=out.filter(function(o){return!o.nid}).length;
+    var bad=vals.indexOf("nid")<0?"No National ID column found.":vals.indexOf("status")<0?"No Status column found. It is needed to know who is approved.":"";
+    $("imp").innerHTML="<p>Found <b>"+out.length+"</b> rows. Approved: <b>"+ap+"</b>. Not approved: <b>"+(out.length-ap)+"</b>. Missing National ID: <b>"+miss+'</b>.</p><p class="mut">Matched columns: '+esc(Object.keys(m).map(function(c){return rows[hi][c]+" → "+m[c]}).join("; "))+"</p>"+(bad?'<div class="msg err">'+bad+"</div>":'<button class="btn pri" id="doimp">Import into the shared database</button>');
+    var b=$("doimp");if(b)b.onclick=async function(){b.disabled=true;try{var r=await api("/api/import",{rows:out});$("imp").innerHTML='<div class="msg ok">New: '+r.inserted+" · Updated: "+r.updated+" · Skipped (no ID): "+r.skipped+"</div>"}catch(e){$("imp").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}}};
+  rd.readAsArrayBuffer(f)};
+
+/* admin: reports */
+var REP=[["all","All"],["checked_in","Checked in"],["pending","Pending (approved)"],["not_approved","Not approved"],["payments","Payments by desk"],["unpaid","Unpaid"],["spot","Spot registrations"],["duplicates","Duplicate IDs"],["missing_id","Missing ID"]];
+$("reports").innerHTML=REP.map(function(r){return'<div class="card" style="margin:0"><b>'+r[1]+'</b><div class="row"><button class="btn" data-k="'+r[0]+'" data-f="xlsx">Excel</button><button class="btn" data-k="'+r[0]+'" data-f="csv">CSV</button></div></div>'}).join("");
+$("reports").onclick=async function(e){var b=e.target.closest("button[data-k]");if(!b)return;
+  try{var d=await api("/api/export?kind="+b.dataset.k),aoa=[d.head].concat(d.rows),name="bks-"+b.dataset.k+"-"+new Date().toISOString().slice(0,10),blob;
+    if(b.dataset.f==="xlsx"&&window.XLSX){var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),"Report");blob=new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})]);name+=".xlsx"}
+    else{blob=new Blob(["\ufeff"+aoa.map(function(r){return r.map(function(c){return'"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n")],{type:"text/csv"});name+=".csv"}
+    var u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000)}catch(x){alert(x.message)}};
+
+/* admin: users & desks */
+async function adminLoad(){try{var u=await api("/api/users");$("ulist").innerHTML="<table><tr><th>Username</th><th>Name</th><th>Role</th><th>Active</th></tr>"+u.map(function(x){return"<tr><td>"+esc(x.username)+"</td><td>"+esc(x.name)+"</td><td>"+x.role+"</td><td>"+(x.active?"yes":"disabled")+"</td></tr>"}).join("")+"</table>";
+  var d=await fetch("/api/desks").then(function(r){return r.json()});$("dlist").textContent=d.join(" · ")}catch(e){}}
+$("u_go").onclick=async function(){$("umsg").textContent="";try{await api("/api/users",{username:$("u_un").value,name:$("u_name").value,role:$("u_role").value,password:$("u_pw").value,active:$("u_act").checked});$("umsg").textContent="Saved.";$("u_pw").value="";adminLoad()}catch(e){$("umsg").textContent=e.message}};
+$("d_go").onclick=async function(){try{await api("/api/desks",{name:$("d_name").value});$("d_name").value="";adminLoad()}catch(e){}};
+
+api("/api/me").then(function(m){ME=m;start()}).catch(function(){showLogin()});
+})();
+</script></body></html>

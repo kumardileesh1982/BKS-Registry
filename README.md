@@ -1,0 +1,33 @@
+# BKS SmartCheck - shared server edition (Powered by BKS IT)
+
+Zero npm packages. Needs **Node.js 22.13 or newer** (uses the built-in SQLite).
+
+## Test on your own computer
+1. Install Node.js (LTS, 22.13+) from nodejs.org.
+2. In this folder run `node server.js` (Windows: double-click `start.bat`).
+3. Open http://localhost:3000
+4. The first start prints the admin login in the terminal (`admin` / generated password). To choose your own on the very first run:
+   `ADMIN_PASSWORD=YourPassword node server.js` (Windows: `set ADMIN_PASSWORD=dileesh1234` first).
+5. Admin > Import: choose the Jotform Excel file. Admin > Users: add volunteers. Admin > Desks: add desks.
+6. Two-device test: open http://YOUR-PC-IP:3000 on another phone/computer on the same network (camera scanning needs HTTPS).
+
+## Put it on your web server
+- Upload this folder and run `node server.js` as a service (PM2, systemd, Windows service/NSSM, or your host's Node app feature). Port: `PORT=3000`.
+- Put your normal web server in front as a reverse proxy with an HTTPS certificate (nginx, Apache, IIS ARR, Caddy).
+  HTTPS is required for camera QR scanning. The proxy should send `X-Forwarded-Proto: https` (or set `HTTPS=1`) so the login cookie is Secure.
+- Keep the `data/` folder: `bks.db` and `secret.key`. Back up both. If secret.key is lost, National ID searches stop matching.
+  Change its location with `DATA_DIR=/path`.
+- Excel import/export and the QR scanner load two small libraries from cdnjs.cloudflare.com, so desks need internet access (CSV export works without it).
+
+## Roles
+- Volunteer: check-in, accept payment (mark Paid), spot registration, reprint slips.
+- Admin: all of that plus dashboard, import, reports, users, desks, and reversing a payment.
+- Every login chooses a desk. Check-ins and payments are recorded with that desk and the volunteer name.
+
+## Printing
+Tick "Print slip after check-in" and choose B5 or B4. For direct printing start Chrome with
+`--kiosk-printing "https://your-server/"`. Paper size and Draft/300 dpi are set in the printer preferences.
+
+## Privacy
+Full National IDs are not stored: only a keyed hash (for search and duplicate checks) and the last 4 digits. Reports and slips show the masked ID.
+Passwords are hashed (scrypt). The audit log never contains National IDs.

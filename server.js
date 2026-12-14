@@ -1,0 +1,193 @@
+'use strict';
+// BKS SmartCheck - shared server. Zero npm dependencies. Needs Node.js 22.13+ (built-in SQLite).
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { DatabaseSync } = require('node:sqlite');
+const PORT = +process.env.PORT || 3000;
+const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+fs.mkdirSync(DATA, { recursive: true });
+const db = new DatabaseSync(path.join(DATA, 'bks.db'));
+db.exec(`pragma journal_mode=wal; pragma busy_timeout=5000; pragma foreign_keys=on;
+create table if not exists users(id integer primary key, username text unique not null, name text not null,
+  role text not null check(role in('admin','volunteer')), salt text not null, hash text not null, active integer not null default 1);
+create table if not exists desks(id integer primary key, name text unique not null);
+create table if not exists sessions(token text primary key, user_id integer not null, desk text not null, created integer not null);
+create table if not exists regs(id integer primary key, k text unique not null, regid text, first text, last text, name text,
+  nid_hash text, nid_last4 text, dob text, ageyrs text, age text, gender text, school text, whatsapp text, wa8 text, mobile text,
+  mobile8 text, parent text, country text, pay text, status text, source text not null default 'import',
+  paystatus text, pay_desk text, pay_by text, pay_at text, created text not null default (datetime('now')));
+create index if not exists i_nid on regs(nid_hash); create index if not exists i_mob on regs(mobile8);
+create table if not exists attendance(reg_id integer primary key references regs(id), at text not null, desk text not null, vol text not null);
+create table if not exists audit(id integer primary key, at text default (datetime('now')), actor text, action text, detail text);`);
+
+// ---------- secrets & passwords ----------
+const keyFile = path.join(DATA, 'secret.key');
+if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+const PEPPER = fs.readFileSync(keyFile, 'utf8').trim();
+const pwHash = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString('hex');
+const nowIso = () => new Date().toISOString();
+const normId = raw => { const s = String(raw || '').trim(); const m = s.match(/(?<!\d)\d{9}(?!\d)/); return (m ? m[0] : s).replace(/[\s\-_.]/g, '').toUpperCase(); };
+const digits = s => String(s || '').replace(/\D/g, '');
+const hashId = id => crypto.createHmac('sha256', PEPPER).update(normId(id)).digest('hex');
+const audit = (actor, action, detail) => db.prepare('insert into audit(actor,action,detail) values(?,?,?)').run(actor || '', action, detail || '');
+
+function addUser(username, name, role, pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  db.prepare('insert into users(username,name,role,salt,hash) values(?,?,?,?,?)').run(username, name, role, salt, pwHash(pw, salt));
+}
+if (!db.prepare('select 1 from users').get()) {
+  const pw = process.env.ADMIN_PASSWORD || crypto.randomBytes(6).toString('base64url');
+  addUser('admin', 'Administrator', 'admin', pw);
+  console.log(`\n*** First start: login "admin" / password "${pw}" (change it in Admin > Users) ***\n`);
+}
+if (!db.prepare('select 1 from desks').get()) ['Desk 1', 'Desk 2', 'Desk 3'].forEach(n => db.prepare('insert into desks(name) values(?)').run(n));
+
+// ---------- helpers ----------
+const ok = (res, o = {}, c = 200, h = {}) => { res.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...h }); res.end(JSON.stringify(o)); };
+const fail = (res, c, m, extra) => ok(res, { error: m, ...extra }, c);
+const readBody = req => new Promise((rs, rj) => { let n = 0; const b = []; req.on('data', c => { n += c.length; if (n > 30e6) { rj(new Error('Too large')); req.destroy(); } else b.push(c); }); req.on('end', () => { try { rs(b.length ? JSON.parse(Buffer.concat(b)) : {}); } catch (e) { rj(new Error('Bad JSON')); } }); });
+const approved = r => /^\s*approved\s*$/i.test(r.status || '');
+const isPaid = s => /^(paid|completed|success(ful)?|received)$/i.test(String(s || '').trim());
+function ageOf(r) {
+  if (r.ageyrs && /^\d+$/.test(r.ageyrs)) return r.ageyrs;
+  const d = String(r.dob || ''); let m, y, mo, da;
+  if ((m = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) { y = +m[1]; mo = +m[2]; da = +m[3]; }
+  else if ((m = d.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/))) { da = +m[1]; mo = +m[2]; y = +m[3]; } else return '';
+  const n = new Date(); let a = n.getFullYear() - y; if (n.getMonth() + 1 < mo || (n.getMonth() + 1 === mo && n.getDate() < da)) a--;
+  return a >= 0 && a < 120 ? String(a) : '';
+}
+const SEL = 'select r.*, a.at a_at, a.desk a_desk, a.vol a_vol from regs r left join attendance a on a.reg_id=r.id';
+const shape = r => ({ id: r.id, first: r.first, last: r.last, name: r.name, regid: r.regid, approved: approved(r), status: r.status, dob: r.dob, age: r.age, ageyrs: ageOf(r), gender: r.gender, school: r.school, whatsapp: r.whatsapp, mobile: r.mobile, parent: r.parent, country: r.country, pay: r.pay, paystatus: isPaid(r.paystatus) ? 'Paid' : (r.paystatus || 'Unpaid'), paid: isPaid(r.paystatus), payDesk: r.pay_desk, payBy: r.pay_by, payAt: r.pay_at, cpr: r.nid_last4 ? '*****' + r.nid_last4 : '—', att: r.a_at ? { at: r.a_at, desk: r.a_desk, vol: r.a_vol } : null, source: r.source });
+function session(req) {
+  const m = (req.headers.cookie || '').match(/(?:^|;\s*)sid=([a-f0-9]+)/); if (!m) return null;
+  const s = db.prepare('select s.token,s.desk,s.created,u.id,u.name,u.role,u.username,u.active from sessions s join users u on u.id=s.user_id where s.token=?').get(m[1]);
+  if (!s || !s.active || Date.now() - s.created > 12 * 3600e3) return null; return s;
+}
+const fails = new Map();
+const fullName = r => ((r.first || r.name || '') + ' ' + (r.last || '')).trim();
+
+function upsertRow(f, source) {
+  const nid = normId(f.nid || ''), h = nid ? hashId(nid) : null;
+  const k = String(f.regid || '').trim() || h; if (!k) return null;
+  const exists = !!db.prepare('select 1 from regs where k=?').get(k);
+  const mobile = String(f.mobile || '').trim(), wa = String(f.whatsapp || '').trim();
+  db.prepare(`insert into regs(k,regid,first,last,name,nid_hash,nid_last4,dob,ageyrs,age,gender,school,whatsapp,wa8,mobile,mobile8,parent,country,pay,status,paystatus,source)
+    values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    on conflict(k) do update set regid=excluded.regid,first=excluded.first,last=excluded.last,name=excluded.name,nid_hash=excluded.nid_hash,nid_last4=excluded.nid_last4,
+    dob=excluded.dob,ageyrs=excluded.ageyrs,age=excluded.age,gender=excluded.gender,school=excluded.school,whatsapp=excluded.whatsapp,wa8=excluded.wa8,mobile=excluded.mobile,
+    mobile8=excluded.mobile8,parent=excluded.parent,country=excluded.country,pay=excluded.pay,status=excluded.status,
+    paystatus=case when regs.pay_desk is not null then regs.paystatus else excluded.paystatus end`)
+    .run(k, String(f.regid || '').trim(), f.first || '', f.last || '', f.name || '', h, nid ? nid.slice(-4) : '', f.dob || '', f.ageyrs || '', f.age || '', f.gender || '', f.school || '',
+      wa, digits(wa).slice(-8), mobile, digits(mobile).slice(-8), f.parent || '', f.country || '', f.pay || '', f.status || '', f.paystatus || '', source);
+  return exists ? 'u' : 'i';
+}
+
+// ---------- routes ----------
+const H = {};
+H['GET /api/desks'] = (q, res) => ok(res, db.prepare('select name from desks order by name').all().map(d => d.name));
+H['POST /api/login'] = (q, res, b, u, req) => {
+  const ip = req.socket.remoteAddress, f = fails.get(ip) || { n: 0, t: 0 };
+  if (f.n >= 10 && Date.now() - f.t < 600e3) return fail(res, 429, 'Too many attempts. Wait 10 minutes.');
+  const user = db.prepare('select * from users where username=? and active=1').get(String(b.username || '').trim().toLowerCase());
+  const desk = db.prepare('select name from desks where name=?').get(b.desk || '');
+  let good = false;
+  if (user) { const a = Buffer.from(pwHash(String(b.password || ''), user.salt), 'hex'), c = Buffer.from(user.hash, 'hex'); good = crypto.timingSafeEqual(a, c); }
+  if (!good) { fails.set(ip, { n: f.n + 1, t: Date.now() }); return fail(res, 401, 'Wrong username or password'); }
+  if (!desk) return fail(res, 400, 'Select a desk');
+  fails.delete(ip);
+  const token = crypto.randomBytes(24).toString('hex');
+  db.prepare('insert into sessions values(?,?,?,?)').run(token, user.id, desk.name, Date.now());
+  audit(user.username, 'login', desk.name);
+  const secure = (req.headers['x-forwarded-proto'] === 'https' || process.env.HTTPS === '1') ? '; Secure' : '';
+  ok(res, { name: user.name, role: user.role, desk: desk.name }, 200, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200${secure}` });
+};
+H['POST /api/logout'] = (q, res, b, s) => { db.prepare('delete from sessions where token=?').run(s.token); ok(res, {}, 200, { 'Set-Cookie': 'sid=; Max-Age=0; Path=/' }); };
+H['GET /api/me'] = (q, res, b, s) => ok(res, { name: s.name, role: s.role, desk: s.desk, username: s.username });
+H['GET /api/search'] = (q, res, b, s) => {
+  const mode = q.get('mode'), v = q.get('q') || ''; let rows = [];
+  if (mode === 'mob') { const d = digits(v); if (d.length < 6) return fail(res, 400, 'Enter at least 6 digits'); rows = db.prepare(SEL + ' where r.mobile8=? or r.wa8=? limit 10').all(d.slice(-8), d.slice(-8)); }
+  else { const n = normId(v); if (!n) return ok(res, { results: [] }); rows = db.prepare(SEL + ' where r.nid_hash=? limit 10').all(hashId(n)); }
+  ok(res, { results: rows.map(shape) });
+};
+H['POST /api/checkin'] = (q, res, b, s) => {
+  const r = db.prepare('select * from regs where id=?').get(+b.id); if (!r) return fail(res, 404, 'Not found');
+  if (!approved(r)) return fail(res, 403, 'Not approved: cannot check in');
+  const at = nowIso(), c = db.prepare('insert or ignore into attendance(reg_id,at,desk,vol) values(?,?,?,?)').run(r.id, at, s.desk, s.name);
+  if (c.changes === 1) { audit(s.username, 'check_in', r.regid || r.k); return ok(res, { result: 'checked_in', at, desk: s.desk, vol: s.name }); }
+  const a = db.prepare('select * from attendance where reg_id=?').get(r.id); ok(res, { result: 'already', at: a.at, desk: a.desk, vol: a.vol });
+};
+H['POST /api/pay'] = (q, res, b, s) => {
+  const r = db.prepare('select * from regs where id=?').get(+b.id); if (!r) return fail(res, 404, 'Not found');
+  if (b.status === 'Paid') {
+    if (isPaid(r.paystatus)) return ok(res, { already: true });
+    db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=? where id=?").run(s.desk, s.name, nowIso(), r.id); audit(s.username, 'payment_accepted', (r.regid || r.k) + ' @' + s.desk);
+  } else if (b.status === 'Unpaid') {
+    if (s.role !== 'admin') return fail(res, 403, 'Only an admin can reverse a payment');
+    db.prepare("update regs set paystatus='Unpaid',pay_desk=null,pay_by=null,pay_at=null where id=?").run(r.id); audit(s.username, 'payment_reversed', r.regid || r.k);
+  } else return fail(res, 400, 'Bad status');
+  ok(res, {});
+};
+H['POST /api/spot'] = (q, res, b, s) => {
+  const need = ['first', 'last', 'nid', 'mobile'].filter(k => !String(b[k] || '').trim());
+  if (need.length) return fail(res, 400, 'Required: first name, last name, National ID, mobile');
+  const h = hashId(b.nid);
+  if (!b.force && db.prepare('select 1 from regs where nid_hash=?').get(h)) return fail(res, 409, 'A registration with this National ID already exists', { duplicate: true });
+  const n = (db.prepare('select max(id) m from regs').get().m || 0) + 1, regid = 'SPOT-' + String(n).padStart(4, '0');
+  upsertRow({ ...b, regid, status: 'Approved', paystatus: 'Unpaid' }, 'spot');
+  const r = db.prepare('select id from regs where k=?').get(regid);
+  if (b.paidNow) db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=? where id=?").run(s.desk, s.name, nowIso(), r.id);
+  audit(s.username, 'spot_registration', regid + ' @' + s.desk);
+  ok(res, { result: shape(db.prepare(SEL + ' where r.id=?').get(r.id)) });
+};
+const adminOnly = fn => (q, res, b, s, req) => s.role === 'admin' ? fn(q, res, b, s, req) : fail(res, 403, 'Admin only');
+H['POST /api/import'] = adminOnly((q, res, b, s) => {
+  let i = 0, u = 0, sk = 0; db.exec('begin');
+  try { for (const f of (b.rows || [])) { const x = upsertRow(f, 'import'); x === 'i' ? i++ : x === 'u' ? u++ : sk++; } db.exec('commit'); } catch (e) { db.exec('rollback'); throw e; }
+  audit(s.username, 'import', `${i} new, ${u} updated, ${sk} skipped`); ok(res, { inserted: i, updated: u, skipped: sk });
+});
+H['GET /api/stats'] = adminOnly((q, res) => {
+  const one = sql => db.prepare(sql).get(), all = sql => db.prepare(sql).all();
+  const rows = all(SEL), appr = rows.filter(approved), ci = rows.filter(r => r.a_at);
+  const byAge = {}; rows.forEach(r => { const k = r.age || 'Unknown'; (byAge[k] = byAge[k] || { total: 0, in: 0 }).total++; if (r.a_at) byAge[k].in++; });
+  const byDesk = {}; ci.forEach(r => byDesk[r.a_desk] = (byDesk[r.a_desk] || 0) + 1);
+  const payDesk = {}; rows.filter(r => r.pay_desk).forEach(r => payDesk[r.pay_desk] = (payDesk[r.pay_desk] || 0) + 1);
+  ok(res, { total: rows.length, approved: appr.length, checkedIn: ci.length, paid: rows.filter(r => isPaid(r.paystatus)).length, spot: rows.filter(r => r.source === 'spot').length, byAge, byDesk, payDesk,
+    latest: ci.sort((a, b) => b.a_at.localeCompare(a.a_at)).slice(0, 15).map(r => ({ name: fullName(r), at: r.a_at, desk: r.a_desk, vol: r.a_vol })) });
+});
+const HEAD = ['First name', 'Last name', 'Registration ID', 'National ID', 'Approval', 'Date of birth', 'Age', 'Age group', 'Gender', 'School', 'WhatsApp', 'Mobile', 'Parent', 'Country', 'Payment method', 'Payment status', 'Payment accepted at desk', 'Payment accepted by', 'Payment time', 'Attendance', 'Checked in at', 'Check-in desk', 'Check-in volunteer', 'Source'];
+H['GET /api/export'] = adminOnly((q, res) => {
+  const kind = q.get('kind') || 'all'; let rows = db.prepare(SEL).all();
+  const cnt = {}; rows.forEach(r => r.nid_hash && (cnt[r.nid_hash] = (cnt[r.nid_hash] || 0) + 1));
+  const f = { checked_in: r => r.a_at, pending: r => approved(r) && !r.a_at, not_approved: r => !approved(r), missing_id: r => !r.nid_hash, duplicates: r => r.nid_hash && cnt[r.nid_hash] > 1, payments: r => isPaid(r.paystatus), unpaid: r => !isPaid(r.paystatus), spot: r => r.source === 'spot' }[kind];
+  if (f) rows = rows.filter(f);
+  if (kind === 'payments') rows.sort((a, b) => (a.pay_desk || '').localeCompare(b.pay_desk || '') || (a.pay_at || '').localeCompare(b.pay_at || ''));
+  ok(res, { head: HEAD, rows: rows.map(r => [r.first || r.name, r.last, r.regid, r.nid_last4 ? '*****' + r.nid_last4 : '', approved(r) ? 'Approved' : 'Not approved', r.dob, ageOf(r), r.age, r.gender, r.school, r.whatsapp, r.mobile, r.parent, r.country, r.pay, isPaid(r.paystatus) ? 'Paid' : 'Unpaid', r.pay_desk || '', r.pay_by || '', r.pay_at || '', r.a_at ? 'Checked in' : 'Pending', r.a_at || '', r.a_desk || '', r.a_vol || '', r.source]) });
+});
+H['GET /api/users'] = adminOnly((q, res) => ok(res, db.prepare('select id,username,name,role,active from users order by username').all()));
+H['POST /api/users'] = adminOnly((q, res, b, s) => {
+  const un = String(b.username || '').trim().toLowerCase(), role = b.role === 'admin' ? 'admin' : 'volunteer';
+  if (!/^[a-z0-9._-]{3,30}$/.test(un)) return fail(res, 400, 'Username: 3-30 letters, digits, . _ -');
+  if (b.password && String(b.password).length < 8) return fail(res, 400, 'Password must be at least 8 characters');
+  const u = db.prepare('select * from users where username=?').get(un);
+  if (!u) { if (!b.password) return fail(res, 400, 'Password required for a new user'); addUser(un, b.name || un, role, String(b.password)); audit(s.username, 'user_create', un); return ok(res, {}); }
+  if (u.id === s.id && (b.active === false || role !== 'admin')) return fail(res, 400, 'You cannot disable or demote yourself');
+  db.prepare('update users set name=?,role=?,active=? where id=?').run(b.name || u.name, role, b.active === false ? 0 : 1, u.id);
+  if (b.password) { const salt = crypto.randomBytes(16).toString('hex'); db.prepare('update users set salt=?,hash=? where id=?').run(salt, pwHash(String(b.password), salt), u.id); }
+  if (b.active === false) db.prepare('delete from sessions where user_id=?').run(u.id);
+  audit(s.username, 'user_update', un); ok(res, {});
+});
+H['POST /api/desks'] = adminOnly((q, res, b, s) => { const n = String(b.name || '').trim(); if (!n) return fail(res, 400, 'Name required'); db.prepare('insert or ignore into desks(name) values(?)').run(n); audit(s.username, 'desk_add', n); ok(res, {}); });
+const PUBLIC = new Set(['GET /api/desks', 'POST /api/login']);
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x'), key = req.method + ' ' + url.pathname;
+  res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
+  try {
+    if (key === 'GET /' || key === 'GET /index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(__dirname, 'public', 'index.html'))); }
+    const h = H[key]; if (!h) return fail(res, 404, 'Not found');
+    let body = {};
+    if (req.method === 'POST') { if (!/application\/json/.test(req.headers['content-type'] || '')) return fail(res, 415, 'JSON only'); body = await readBody(req); }
+    const s = PUBLIC.has(key) ? null : session(req);
+    if (!PUBLIC.has(key) && !s) return fail(res, 401, 'Please log in');
+    h(url.searchParams, res, body, s, req);
+  } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message || 'Server error'); }
+}).listen(PORT, () => console.log(`BKS SmartCheck running on http://localhost:${PORT}  (data in ${DATA})`));
