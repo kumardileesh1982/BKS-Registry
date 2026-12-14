@@ -188,7 +188,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), key = req.method + ' ' + url.pathname;
   res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
   try {
-    if (key === 'GET /' || key === 'GET /index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(__dirname, 'public', 'index.html'))); }
+    if (key === 'GET /' || key === 'GET /index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(__dirname, 'index.html'))); }
     const h = H[key]; if (!h) return fail(res, 404, 'Not found');
     let body = {};
     if (req.method === 'POST') { if (!/application\/json/.test(req.headers['content-type'] || '')) return fail(res, 415, 'JSON only'); body = await readBody(req); }
