@@ -7,7 +7,7 @@ Zero npm packages. Needs **Node.js 22.13 or newer** (uses the built-in SQLite).
 2. In this folder run `node server.js` (Windows: double-click `start.bat`).
 3. Open http://localhost:3000
 4. The first start prints the admin login in the terminal (`admin` / generated password). To choose your own on the very first run:
-   `ADMIN_PASSWORD=YourPassword node server.js` (Windows: `set ADMIN_PASSWORD=dileesh1234` first).
+   `ADMIN_PASSWORD=YourPassword node server.js` (Windows: `set ADMIN_PASSWORD=YourPassword` first).
 5. Admin > Import: choose the Jotform Excel file. Admin > Users: add volunteers. Admin > Desks: add desks.
 6. Two-device test: open http://YOUR-PC-IP:3000 on another phone/computer on the same network (camera scanning needs HTTPS).
 
@@ -31,3 +31,11 @@ Tick "Print slip after check-in" and choose B5 or B4. For direct printing start 
 ## Privacy
 Full National IDs are not stored: only a keyed hash (for search and duplicate checks) and the last 4 digits. Reports and slips show the masked ID.
 Passwords are hashed (scrypt). The audit log never contains National IDs.
+
+## Hosting on Render.com
+- Service type: **Web Service**, runtime **Node**, Build command `npm install`, Start command `npm start`.
+- Node must be 22.13+ (the `.node-version` and `package.json` in this folder ask for it; or set env var `NODE_VERSION=22.13.0`).
+- **Add a Persistent Disk** (Render paid plan), mount path `/var/data`, and set env var `DATA_DIR=/var/data`.
+  Without a disk, Render erases the database on every deploy and restart (free instances also sleep).
+- Set env var `ADMIN_PASSWORD` before the first start (otherwise the generated password is in the Logs tab).
+- Render provides HTTPS, so camera scanning and secure cookies work.
