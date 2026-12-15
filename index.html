@@ -33,15 +33,14 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px
 @media print{html,body{background:#fff!important;color:#000!important}.pw,header,nav,main,footer{display:none!important}#slip{display:block!important;font-size:14pt;color:#000;break-inside:avoid;page-break-inside:avoid;max-height:236mm;overflow:hidden}#slip h1{font-size:20pt;margin:0 0 4mm;border-bottom:2px solid #000;padding-bottom:3mm}#slip .nm{font-size:26pt;font-weight:800;margin:4mm 0}#slip .ap{display:inline-block;border:2px solid #000;padding:1mm 4mm;font-weight:800;margin-bottom:4mm}#slip table{width:100%;font-size:14pt}#slip td{border-bottom:1px solid #999;padding:2mm 1mm;vertical-align:top}#slip td:first-child{width:38%;font-weight:700}#slip .ft{margin-top:6mm;font-size:10pt;text-align:center}#slip.b4{font-size:22pt;max-height:340mm}#slip.b4 .nm{font-size:44pt}#slip.b4 h1{font-size:28pt}#slip.b4 table{font-size:24pt}#slip.b4 td{padding:5mm 2mm}#slip.b4 .ap{font-size:24pt}#slip.b4 .ft{font-size:13pt}}
 
 .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.hide{display:none!important}
-header{align-items:center}#slip .qr{width:44mm;height:44mm;padding:3mm;margin:6mm auto 0;box-sizing:border-box;background:#fff}#slip.b4 .qr{width:80mm;height:80mm;padding:5mm;margin-top:10mm}#slip .qr svg{width:100%;height:100%;display:block}th{text-align:left;color:var(--mut);font-weight:600}
-@media print{#login,#app{display:none!important}}
+header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px solid #000;display:inline-block;padding:1mm 8mm;margin:2mm 0 4mm}#slip.b4 .seat{font-size:80pt;padding:3mm 14mm}#slip .qr{width:44mm;height:44mm;padding:3mm;margin:6mm auto 0;box-sizing:border-box;background:#fff}#slip.b4 .qr{width:80mm;height:80mm;padding:5mm;margin-top:10mm}#slip .qr svg{width:100%;height:100%;display:block}th{text-align:left;color:var(--mut);font-weight:600}
+@media print{#login,#app,#cf{display:none!important}}
 </style><style id="pg"></style></head><body>
 <main id="login">
   <form id="lf">
   <h2 style="color:var(--pri)">BKS SmartCheck login</h2>
   <input id="lu" name="username" placeholder="Username" autocomplete="username" autocapitalize="none">
   <input id="lp" name="password" type="password" placeholder="Password" autocomplete="current-password" style="margin-top:8px">
-  <select id="ld" style="margin-top:8px"></select>
   <label style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="lr" style="width:26px;height:26px" checked> Keep me signed in on this device</label>
   <div id="lm"></div>
   <button class="go" id="lgo" type="submit" style="background:var(--pri);font-size:22px">Sign in</button>
@@ -54,11 +53,11 @@ header{align-items:center}#slip .qr{width:44mm;height:44mm;padding:3mm;margin:6m
 <section id="p-check">
   <div id="gbar" class="card"></div>
   <div id="prow" style="display:flex;gap:10px;align-items:center;margin:4px 0;flex-wrap:wrap"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="ptick" style="width:28px;height:28px"> Print slip after check-in</label><select id="psize" style="width:auto;flex:1;min-width:200px"><option value="b5">B5 · full details</option><option value="b4">B4 · name, age, mobile, ID</option></select></div>
-  <div class="row"><button class="btn pri" id="m-cpr">National ID / CPR</button><button class="btn" id="m-mob">Mobile</button></div>
+  <div class="row"><button class="btn pri" id="m-cpr">National ID / CPR</button><button class="btn" id="m-mob">Mobile</button><button class="btn" id="m-name" style="display:none">Name / Reg ID</button></div>
   <form id="f" class="row"><input id="q" autocomplete="off" placeholder="Type or scan National ID"><button class="btn pri" style="flex:0 0 100px">Find</button></form>
   <button class="btn" id="scanbtn" style="width:100%">Scan QR code</button>
   <div id="reader" style="width:100%;margin-top:8px"></div>
-  <div id="msg"></div><div id="res"></div>
+  <div id="msg"></div><div id="res"></div><div id="editbox"></div>
 </section>
 <section id="p-spot" class="hide">
   <h3 style="color:var(--pri)">Spot registration</h3>
@@ -73,6 +72,7 @@ header{align-items:center}#slip .qr{width:44mm;height:44mm;padding:3mm;margin:6m
   <h3>By age group</h3><div id="age"></div>
   <h3>Check-ins by desk</h3><div id="bydesk"></div>
   <h3>Payments accepted by desk</h3><div id="paydesk"></div>
+  <h3>Seats issued (maximum 999 per group)</h3><div id="seats"></div>
   <h3>Latest check-ins</h3><div class="sc" id="latest"></div>
 </section>
 <section id="p-admin" class="hide">
@@ -81,12 +81,15 @@ header{align-items:center}#slip .qr{width:44mm;height:44mm;padding:3mm;margin:6m
     <input type="file" id="file" accept=".xlsx,.xls,.csv"><div id="imp"></div></div>
   <div class="card"><b>2. Reports</b><div class="row" id="reports"></div><h4 style="margin:14px 0 4px;color:var(--pri)">Check-in report by age group</h4><div class="sc" id="greports"></div></div>
   <div class="card"><b>3. Users</b><div class="sc" id="ulist"></div>
-    <p class="mut">Add a user, or type an existing username to change name, role, password or disable.</p>
-    <div class="g2"><input id="u_un" placeholder="Username"><input id="u_name" placeholder="Full name"><select id="u_role"><option value="volunteer">Volunteer</option><option value="manager">Manager</option><option value="admin">Admin</option></select><input id="u_pw" type="password" placeholder="Password (min 8)"></div>
+    <p class="mut">Add a user, or type an existing username to change name, role, password or disable. Volunteers must have a desk. Their desk loads automatically after login.</p>
+    <div class="g2"><input id="u_un" placeholder="Username"><input id="u_name" placeholder="Full name"><select id="u_role"><option value="volunteer">Volunteer</option><option value="manager">Manager</option><option value="admin">Admin</option></select><select id="u_desk"></select><input id="u_pw" type="password" placeholder="Password (min 8)"></div>
     <label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="u_act" style="width:28px;height:28px" checked> Active</label>
     <button class="btn pri" id="u_go">Save user</button><div id="umsg" class="mut"></div></div>
-  <div class="card"><b>4. Desks</b><div id="dlist" class="mut"></div><div class="row"><input id="d_name" placeholder="New desk name"><button class="btn" id="d_go" style="flex:0 0 120px">Add desk</button></div></div>
-<div class="card adminonly"><b>5. Clear data and start new</b>
+  <div class="card"><b>4. Desks and age-group permissions</b>
+    <div class="row"><input id="d_name" placeholder="New desk name"><button class="btn" id="d_go" style="flex:0 0 120px">Add desk</button></div>
+    <div id="dmsg"></div><div class="sc" id="dtable"></div>
+    <h4 style="margin:14px 0 4px;color:var(--pri)">Age groups allowed at each desk</h4><p class="mut">Tick the groups each desk may check in. Admins and managers can check in all groups.</p><div class="sc" id="dmatrix"></div></div>
+  <div class="card adminonly"><b>5. Clear data and start new</b>
     <p class="mut">Removes data for a fresh start. Users and desks are kept. This cannot be undone. Type CLEAR first.</p>
     <input id="clr" placeholder="Type CLEAR" autocomplete="off">
     <div class="row"><button class="btn" id="clr1">Clear check-ins only</button><button class="btn" id="clr2" style="border-color:var(--bad);color:var(--bad)">Clear everything (registrations, check-ins, payments)</button></div><div id="clrmsg" class="mut"></div></div>
@@ -94,6 +97,7 @@ header{align-items:center}#slip .qr{width:44mm;height:44mm;padding:3mm;margin:6m
 </main>
 </div>
 <footer>© 2026 BKS IT. All rights reserved.</footer>
+<div id="cf" class="hide" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="max-width:480px;width:100%;background:var(--bg);margin:0"><div id="cfb"></div><div class="row"><button class="btn pri" id="cfp">Print</button><button class="btn" id="cfx">Close</button></div></div></div>
 <div id="slip"></div>
 
 <script>(function(){
@@ -108,15 +112,13 @@ async function api(p,b){var r=await fetch(p,{method:b?"POST":"GET",headers:b?{"C
   if(!r.ok){var e=new Error(j.error||r.statusText);e.data=j;e.status=r.status;throw e}return j}
 
 /* login */
-async function showLogin(){$("app").classList.add("hide");$("login").classList.remove("hide");clearInterval(dashT);
-  try{var d=await fetch("/api/desks").then(function(r){return r.json()});$("ld").innerHTML=d.map(function(n){return"<option>"+esc(n)+"</option>"}).join("")}catch(e){}
-  var sd=localStorage.getItem("bks_desk");if(sd)$("ld").value=sd}
-async function login(){$("lm").innerHTML="";try{ME=await api("/api/login",{username:$("lu").value,password:$("lp").value,desk:$("ld").value,remember:$("lr").checked});localStorage.setItem("bks_desk",ME.desk);try{if(window.PasswordCredential&&navigator.credentials&&$("lr").checked)await navigator.credentials.store(new PasswordCredential({id:$("lu").value,password:$("lp").value,name:ME.name}))}catch(x){}$("lp").value="";start()}catch(e){$("lm").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}}
+function showLogin(){$("app").classList.add("hide");$("login").classList.remove("hide");clearInterval(dashT);$("cf").classList.add("hide")}
+async function login(){$("lm").innerHTML="";try{ME=await api("/api/login",{username:$("lu").value,password:$("lp").value,remember:$("lr").checked});try{if(window.PasswordCredential&&navigator.credentials&&$("lr").checked)await navigator.credentials.store(new PasswordCredential({id:$("lu").value,password:$("lp").value,name:ME.name}))}catch(x){}$("lp").value="";start()}catch(e){$("lm").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}}
 $("lf").onsubmit=function(e){e.preventDefault();login()};
 $("out").onclick=async function(){await api("/api/logout",{}).catch(function(){});showLogin()};
 
 /* tabs */
-function start(){$("login").classList.add("hide");$("app").classList.remove("hide");$("who").textContent=ME.name+" · "+ME.desk+" · "+ME.role;[].forEach.call(document.querySelectorAll(".adminonly"),function(e){e.style.display=ME.role==="admin"?"":"none"});if(ME.role==="manager")$("u_role").innerHTML='<option value="volunteer">Volunteer</option>';
+function start(){$("login").classList.add("hide");$("app").classList.remove("hide");$("who").textContent=ME.name+" · "+ME.desk+" · "+ME.role;$("m-name").style.display=ME.role==="admin"?"":"none";[].forEach.call(document.querySelectorAll(".adminonly"),function(e){e.style.display=ME.role==="admin"?"":"none"});if(ME.role==="manager")$("u_role").innerHTML='<option value="volunteer">Volunteer</option>';
   var T=[["check","Check-in"],["spot","Spot registration"]];if(STAFF()){T.push(["dash","Dashboard"]);T.push(["admin","Admin"])}
   $("tabs").innerHTML="";T.forEach(function(t){var b=document.createElement("button");b.textContent=t[1];b.dataset.t=t[0];b.onclick=function(){tab(t[0])};$("tabs").appendChild(b)});
   $("ptick").checked=localStorage.getItem("bks_print")==="1";$("psize").value=localStorage.getItem("bks_psize")==="b4"?"b4":"b5";
@@ -127,36 +129,62 @@ function tab(n){["check","spot","dash","admin"].forEach(function(x){$("p-"+x).cl
   clearInterval(dashT);if(n==="dash"){dash();dashT=setInterval(dash,5000)}if(n==="admin")adminLoad();if(n==="check"){$("q").focus();loadGroups()}}
 
 /* search */
-function setMode(m){mode=m;$("m-cpr").classList.toggle("pri",m==="cpr");$("m-mob").classList.toggle("pri",m==="mob");$("q").placeholder=m==="cpr"?"Type or scan National ID":"Mobile number";$("q").inputMode=m==="mob"?"tel":"text";$("q").value="";$("q").focus()}
-$("m-cpr").onclick=function(){setMode("cpr")};$("m-mob").onclick=function(){setMode("mob")};
+function pad(n){return n?String(n).padStart(3,"0"):"—"}
+function nameOf(r){return((r.first||r.name||"")+" "+(r.last||"")).trim()}
+function setMode(m){mode=m;["cpr","mob","name"].forEach(function(x){$("m-"+x).classList.toggle("pri",x===m)});$("q").placeholder=m==="cpr"?"Type or scan National ID":m==="mob"?"Mobile number":"Name or registration ID";$("q").inputMode=m==="mob"?"tel":"text";$("q").value="";$("q").focus()}
+$("m-cpr").onclick=function(){setMode("cpr")};$("m-mob").onclick=function(){setMode("mob")};$("m-name").onclick=function(){setMode("name")};
 async function find(v,m,quiet){last={q:v,m:m};if(!quiet)say("","");
   try{var r=await api("/api/search?mode="+m+"&q="+encodeURIComponent(v));if(!quiet&&!r.results.length)say("err","No registration found.");render(r.results)}catch(e){if(!quiet)say("err",e.message)}}
 $("f").onsubmit=function(e){e.preventDefault();find($("q").value,mode)};
 function fld(l,v){return'<div><span>'+l+'</span><div>'+(esc(v)||"—")+"</div></div>"}
 function render(list){shown=list;$("res").innerHTML=list.map(function(r,i){
   var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(STAFF()?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span> <button class="btn" data-pay="'+r.id+'" style="padding:8px 14px">Accept payment at '+esc(ME.desk)+"</button>";
+  var gb=r.group==="Other"?'<span class="badge" style="background:var(--bad)">NO GROUP</span>':'<span class="badge" style="background:var(--'+(r.grpOpen?"ok":"bad")+')">GROUP '+esc(r.group)+(r.grpOpen?" · ALLOWED":" · NOT ALLOWED HERE")+"</span>";
+  var act;
+  if(r.att)act='<div class="msg warn">ALREADY CHECKED IN '+esc(fmt(r.att.at))+"<br>"+esc(r.att.desk)+" · "+esc(r.att.vol)+'</div><div class="msg" style="background:var(--pri)">GROUP '+esc(r.att.grp||r.group)+" · SEAT "+pad(r.att.seat)+'</div><button class="btn" data-p="'+i+'" style="width:100%;margin-top:6px">Reprint slip</button>';
+  else if(r.paid&&r.grpOpen)act='<button class="go" data-i="'+i+'">CHECK IN</button>';
+  else act='<div class="msg warn">NOT ELIGIBLE FOR CHECK IN<br><span style="font-size:16px">'+(!r.paid?"Payment not received. Accept payment above to enable check-in.":r.group==="Other"?"No age group set. Ask an admin.":"Group "+esc(r.group)+" is not enabled for "+esc(ME.desk)+". Send the participant to the correct desk.")+"</span></div>";
+  if(STAFF()&&!r.att)act+='<button class="btn" data-pn="'+i+'" style="width:100%;margin-top:6px">Print slip without check-in (admin)</button>';
+  if(ME.role==="admin")act+='<button class="btn" data-edit="'+i+'" style="width:100%;margin-top:6px">Edit record (admin)</button>';
   return'<div class="card"><div class="name"><b>'+esc(r.first||r.name)+"</b> <b>"+esc(r.last||"")+"</b></div>"+
-  '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> <span class=\"badge\" style=\"background:var(--"+(r.grpOpen?"ok":"bad")+")\">"+(r.group==="Other"?"NO GROUP":"GROUP "+esc(r.group))+(r.grpOpen?" OPEN":" CLOSED")+"</span> "+(r.status?'<span class="mut">Excel status: '+esc(r.status)+"</span>":"")+"</div>"+
+  '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> "+gb+" "+(r.status?'<span class="mut">Excel status: '+esc(r.status)+"</span>":"")+"</div>"+
   '<div class="g">'+fld("Date of birth",r.dob)+fld("Age",r.ageyrs?r.ageyrs+" years":"")+fld("Age group",r.age)+fld("Gender",r.gender)+fld("School name",r.school)+fld("WhatsApp number",r.whatsapp)+fld("Mobile",r.mobile)+fld("Registration ID",r.regid)+fld("National ID",r.cpr)+fld("Parent name",r.parent)+fld("Country of residence",r.country)+fld("Payment method",r.pay)+"</div>"+
-  '<div style="margin:8px 0">Payment: '+pay+"</div>"+
-  (r.att?'<div class="msg warn">ALREADY CHECKED IN '+esc(fmt(r.att.at))+"<br>"+esc(r.att.desk)+" · "+esc(r.att.vol)+'</div><button class="btn" data-p="'+i+'" style="width:100%;margin-top:6px">Reprint slip</button>':r.paid&&r.grpOpen?'<button class="go" data-i="'+i+'">CHECK IN</button>':'<div class="msg warn">NOT ELIGIBLE FOR CHECK IN<br><span style="font-size:16px">'+(!r.paid?"Payment not received. Accept payment above to enable check-in.":(r.group==="Other"?"No age group set. Ask an admin.":"Group "+esc(r.group)+" is not open for check-in now."))+"</span></div>")+(STAFF()&&!r.att?'<button class="btn" data-pn="'+i+'" style="width:100%;margin-top:6px">Print slip without check-in (admin)</button>':"")+"</div>"}).join("")}
+  '<div style="margin:8px 0">Payment: '+pay+"</div>"+act+"</div>"}).join("")}
+/* check-in confirmation window */
+var cfData=null;
+function confirmBox(r,x,dup){cfData={r:r,a:{at:x.at,desk:x.desk,vol:x.vol,seat:x.seat,grp:x.group}};
+  $("cfb").innerHTML=(dup?'<div class="msg warn">ALREADY CHECKED IN</div>':'<div class="msg ok">✔ CHECKED IN</div>')+'<div class="name" style="text-align:center"><b>'+esc(nameOf(r))+'</b></div><div style="text-align:center;margin:6px 0">Registration ID: <b>'+esc(r.regid)+'</b></div><div style="text-align:center;font-size:36px;font-weight:800;color:var(--pri)">GROUP '+esc(x.group)+'</div><div style="text-align:center;font-size:76px;line-height:1.1;font-weight:900;color:var(--ok)">SEAT '+pad(x.seat)+'</div><div style="text-align:center;margin-top:6px">Desk: <b>'+esc(x.desk)+'</b> · Status: <b>CHECKED IN</b></div><div class="mut" style="text-align:center">'+esc(fmt(x.at))+" · "+esc(x.vol)+"</div>";
+  $("cf").classList.remove("hide");$("cfx").focus()}
+$("cfp").onclick=function(){if(cfData)slip(cfData.r,cfData.a)};
+$("cfx").onclick=function(){$("cf").classList.add("hide");$("q").focus()};
+/* admin: edit / delete a participant record */
+function editForm(r){var F=[["first","First name"],["last","Last name"],["name","Full name (only if no first/last)"],["dob","Date of birth"],["gender","Gender"],["school","School name"],["whatsapp","WhatsApp number"],["mobile","Mobile"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method"]];
+  $("editbox").innerHTML='<div class="card"><b>Edit record: '+esc(nameOf(r))+'</b> <span class="mut">Registration ID '+esc(r.regid)+"</span><div class='g2' style='margin-top:8px'>"+F.map(function(f){return"<div><span class='mut'>"+f[1]+"</span><input data-ef='"+f[0]+"' value=\""+esc(r[f[0]])+"\"></div>"}).join("")+
+  "<div><span class='mut'>Age group (1 to 5)</span><select id='e_age'"+(r.att?" disabled":"")+">"+["1","2","3","4","5"].map(function(g){return"<option"+(String(r.age)===g?" selected":"")+">"+g+"</option>"}).join("")+"</select></div><div><span class='mut'>New National ID (leave empty to keep)</span><input id='e_nid' autocomplete='off'></div></div>"+
+  (r.att?'<p class="mut">Checked in: Group '+esc(r.att.grp)+", seat "+pad(r.att.seat)+". Check-in and seat are not changed by editing, and the age group cannot be changed after check-in.</p>":"")+
+  '<div class="row"><button class="btn pri" id="e_save">Save changes</button><button class="btn" id="e_cancel">Cancel</button><button class="btn" id="e_del" style="color:var(--bad);border-color:var(--bad)">Delete record</button></div><div id="e_conf"></div><div id="e_msg" class="mut"></div></div>';
+  $("editbox").scrollIntoView({behavior:"smooth"});
+  $("e_cancel").onclick=function(){$("editbox").innerHTML=""};
+  $("e_save").onclick=async function(){var f={};[].forEach.call($("editbox").querySelectorAll("[data-ef]"),function(i){f[i.dataset.ef]=i.value});if(!r.att)f.age=$("e_age").value;f.nid=$("e_nid").value;
+    try{var x=await api("/api/reg/update",{id:r.id,fields:f});$("e_msg").textContent=x.changed.length?"Saved: "+x.changed.join(", "):"No changes.";if(last.q)find(last.q,last.m,true)}catch(e){$("e_msg").textContent=e.message}};
+  $("e_del").onclick=function(){$("e_conf").innerHTML='<div class="msg warn">Delete '+esc(nameOf(r))+" permanently?"+(r.att?"<br><span style='font-size:16px'>This person is checked in (seat "+pad(r.att.seat)+"). The seat number will not be reused.</span>":"")+'<br><button class="btn" id="e_yes" style="color:#fff;border-color:#fff;margin-top:8px">Yes, delete</button> <button class="btn" id="e_no" style="color:#fff;border-color:#fff;margin-top:8px">No</button></div>';
+    $("e_no").onclick=function(){$("e_conf").innerHTML=""};
+    $("e_yes").onclick=async function(){try{await api("/api/reg/delete",{id:r.id,confirm:true});$("editbox").innerHTML="";say("ok","Record deleted.");render([]);shown=[]}catch(e){$("e_msg").textContent=e.message}}}}
 $("res").onclick=async function(e){if(busy)return;var t;
+  if(t=e.target.closest("button[data-edit]")){editForm(shown[+t.dataset.edit]);return}
   if(t=e.target.closest("button[data-pn]")){var pn=shown[+t.dataset.pn];slip(pn,null);return}
   if(t=e.target.closest("button[data-p]")){var pr=shown[+t.dataset.p];slip(pr,pr.att);return}
   if(t=e.target.closest("button[data-pay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.pay,status:"Paid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button[data-unpay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.unpay,status:"Unpaid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button.go")){var r=shown[+t.dataset.i];busy=true;
     try{var x=await api("/api/checkin",{id:r.id});
-      if(x.result==="checked_in"){say("ok","✔ "+(r.first||r.name||"")+" "+(r.last||"")+" checked in");render([]);$("q").value="";$("q").focus();if(localStorage.getItem("bks_print")==="1")slip(r,x)}
-      else{say("warn","ALREADY CHECKED IN at "+fmt(x.at)+" — "+x.desk+" by "+x.vol);await find(last.q,last.m,true)}}
+      if(x.result==="checked_in"){say("ok","✔ "+nameOf(r)+" checked in");render([]);$("q").value="";confirmBox(r,x,false);if(localStorage.getItem("bks_print")==="1")slip(r,{at:x.at,desk:x.desk,vol:x.vol,seat:x.seat,grp:x.group})}
+      else{confirmBox(r,x,true);await find(last.q,last.m,true)}}
     catch(x){say("err",x.message)}busy=false}};
-var GROUPS=["1","2","3","4","5"],gopen=[];
-async function loadGroups(){try{var g=await api("/api/groups");gopen=g.open;drawGroups()}catch(e){}}
-function drawGroups(){var ae=document.activeElement;if(ae&&ae.tagName==="INPUT"&&$("gbar").contains(ae))return;
-  if(ME&&STAFF())$("gbar").innerHTML="<b>Open for check-in</b> <span class='mut'>(tick the groups allowed now)</span><div style='display:flex;gap:14px;flex-wrap:wrap;margin-top:8px'>"+GROUPS.map(function(g){return"<label style='display:flex;gap:8px;align-items:center'><input type='checkbox' data-g='"+g+"' "+(gopen.indexOf(g)>=0?"checked":"")+" style='width:26px;height:26px'> Group "+g+"</label>"}).join("")+"</div>";
-  else $("gbar").innerHTML="<b>Open for check-in now:</b> "+(gopen.length?gopen.map(function(g){return"<span class='badge' style='background:var(--ok)'>Group "+g+"</span>"}).join(" "):"<span class='badge' style='background:var(--bad)'>None. Ask an admin.</span>")}
-$("gbar").onchange=async function(e){var c=e.target.closest("input[data-g]");if(!c)return;var set=[].map.call($("gbar").querySelectorAll("input[data-g]:checked"),function(x){return x.dataset.g});try{await api("/api/groups",{open:set});gopen=set;if(last.q)find(last.q,last.m,true)}catch(x){say("err",x.message);loadGroups()}};
-setInterval(function(){if(!busy&&ME&&!$("p-check").classList.contains("hide")){loadGroups();if(shown.length&&last.q)find(last.q,last.m,true)}},4000);
+/* groups allowed for this login */
+async function loadGroups(){try{var g=await api("/api/groups");
+  $("gbar").innerHTML=ME.role==="volunteer"?"<b>"+esc(g.desk)+" can check in:</b> "+(g.allowed.length?g.allowed.map(function(x){return"<span class='badge' style='background:var(--ok)'>Group "+x+"</span>"}).join(" "):"<span class='badge' style='background:var(--bad)'>No groups enabled. Ask an admin or manager.</span>"):"<b>"+esc(ME.role==="admin"?"Admin":"Manager")+":</b> all age groups allowed at every desk. Set desk permissions in Admin."}catch(e){}}
+setInterval(function(){if(!busy&&ME&&!$("p-check").classList.contains("hide")){loadGroups();if(shown.length&&last.q&&!$("editbox").innerHTML)find(last.q,last.m,true)}},4000);
 
 /* scanner */
 $("scanbtn").onclick=function(){
@@ -169,13 +197,13 @@ $("scanbtn").onclick=function(){
 /* slip printing */
 async function slip(r,a){var b4=localStorage.getItem("bks_psize")==="b4";
   $("pg").textContent=b4?"@page{size:250mm 353mm;margin:6mm}":"@page{size:176mm 250mm;margin:6mm}";$("slip").className=b4?"b4":"";
-  var nm=((r.first||r.name||"")+" "+(r.last||"")).trim();
-  var rows=b4?[["Age group",r.age],["Age",r.ageyrs?r.ageyrs+" years":""],["Mobile",r.mobile],["Registration ID",r.regid],["CPR",r.cpr],["Status",a?"CHECKED IN":"NOT CHECKED IN"]]
-   :[["Registration ID",r.regid],["CPR",r.cpr],["Parent name",r.parent],["Mobile",r.mobile]];
+  var nm=nameOf(r),grp="Group "+(r.age||(a&&(a.grp||a.group))||"—"),seat=a&&a.seat?pad(a.seat):"—";
+  var rows=b4?[["Age group",grp],["Age",r.ageyrs?r.ageyrs+" years":""],["Mobile",r.mobile],["Registration ID",r.regid],["CPR",r.cpr],["Status",a?"CHECKED IN":"NOT CHECKED IN"]]
+   :[["Age group",grp],["Registration ID",r.regid],["CPR",r.cpr],["Parent name",r.parent],["Mobile",r.mobile]];
   var cpr=null;try{cpr=(await api("/api/qr?id="+r.id)).cpr}catch(e){}
   var qr="";if(cpr&&window.qrcode){try{var qq=qrcode(0,"M");qq.addData(String(cpr));qq.make();qr='<div class="qr">'+qq.createSvgTag(6,0)+"</div>"}catch(e){}}
   if(!qr)say("warn",cpr?"QR code could not be created (library not loaded). Slip printed without QR.":"No QR for this person. Import the Excel file again to enable QR codes.");
-  $("slip").innerHTML='<h1>BKS · Registration slip</h1><div class="nm">'+esc(nm)+"</div>"+(a?'<div class="ap">CHECKED IN</div>':"")+"<table>"+rows.map(function(x){return"<tr><td>"+x[0]+"</td><td>"+(esc(x[1])||"—")+"</td></tr>"}).join("")+"</table>"+qr+'<div class="ft">© 2026 BKS IT. All rights reserved.</div>';
+  $("slip").innerHTML='<h1>BKS · Registration slip</h1><div class="nm">'+esc(nm)+"</div>"+(a?'<div class="ap">CHECKED IN</div>':"")+'<div class="seat">SEAT '+seat+"</div><table>"+rows.map(function(x){return"<tr><td>"+x[0]+"</td><td>"+(esc(x[1])||"—")+"</td></tr>"}).join("")+"</table>"+qr+'<div class="ft">© 2026 BKS IT. All rights reserved.</div>';
   setTimeout(function(){window.print()},50)}
 
 /* spot registration */
@@ -197,6 +225,7 @@ $("spotgo").onclick=function(){spot(false)};
 async function dash(){try{var s=await api("/api/stats");
   $("stat").innerHTML=[["Registrations",s.total],["Paid (Approved)",s.paid],["Not paid",s.total-s.paid],["Checked in",s.checkedIn],["Awaiting check-in",Math.max(s.paid-s.checkedIn,0)],["Attendance of paid",(s.paid?Math.round(s.checkedIn/s.paid*1000)/10:0)+"%"],["Spot registrations",s.spot]].map(function(x){return"<div>"+x[0]+"<b>"+x[1]+"</b></div>"}).join("");
   $("age").innerHTML=Object.keys(s.byAge).map(function(k){return"<div>"+(/^[1-5]$/.test(k)?"Group "+k:esc(k))+": "+s.byAge[k].in+" / "+s.byAge[k].total+"</div>"}).join("")||'<span class="mut">No data</span>';
+  $("seats").innerHTML=[1,2,3,4,5].map(function(g){var n=(s.seats||{})[g]||0;return"<div>Group "+g+": "+n+" / 999"+(n>=999?" <b style='color:var(--bad)'>FULL</b>":"")+"</div>"}).join("");
   $("bydesk").innerHTML=Object.keys(s.byDesk).map(function(k){return"<div>"+esc(k)+": "+s.byDesk[k]+"</div>"}).join("")||'<span class="mut">None yet</span>';
   $("paydesk").innerHTML=Object.keys(s.payDesk).map(function(k){return"<div>"+esc(k)+": "+s.payDesk[k]+" payments</div>"}).join("")||'<span class="mut">None yet</span>';
   $("latest").innerHTML="<table>"+s.latest.map(function(l){return"<tr><td>"+esc(new Date(l.at).toLocaleTimeString())+"</td><td>"+esc(l.name)+"</td><td>"+esc(l.desk)+"</td><td>"+esc(l.vol)+"</td></tr>"}).join("")+"</table>"}catch(e){}}
@@ -215,7 +244,7 @@ $("file").onchange=function(){var f=this.files[0];if(!f)return;if(!window.XLSX){
   rd.readAsArrayBuffer(f)};
 
 /* admin: reports */
-var REP=[["all","All"],["checked_in","Checked in"],["pending","Paid, not checked in"],["payments","Payments by desk"],["unpaid","Unpaid"],["spot","Spot registrations"],["duplicates","Duplicate IDs"],["missing_id","Missing ID"]];
+var REP=[["all","All"],["checked_in","Checked in"],["pending","Paid, not checked in"],["by_desk","Check-ins by desk"],["by_group","Check-ins by age group (seat order)"],["payments","Payments by desk"],["unpaid","Unpaid"],["spot","Spot registrations"],["duplicates","Duplicate IDs"],["missing_id","Missing ID"]];
 $("reports").innerHTML=REP.map(function(r){return'<div class="card" style="margin:0"><b>'+r[1]+'</b><div class="row"><button class="btn" data-k="'+r[0]+'" data-f="xlsx">Excel</button><button class="btn" data-k="'+r[0]+'" data-f="csv">CSV</button></div></div>'}).join("");
 var repClick=async function(e){var b=e.target.closest("button[data-k]");if(!b)return;
   try{var d=await api("/api/export?kind="+b.dataset.k),aoa=[d.head].concat(d.rows),name="bks-"+b.dataset.k+"-"+new Date().toISOString().slice(0,10),blob;
@@ -226,10 +255,21 @@ $("reports").onclick=repClick;$("greports").onclick=repClick;
 $("greports").innerHTML="<table><tr><th>Group</th><th>Checked in</th><th>Not checked in</th></tr>"+[1,2,3,4,5].map(function(g){return"<tr><td><b>Group "+g+"</b></td>"+["in","out"].map(function(w){return"<td><button class='btn' style='padding:6px 12px' data-k='grp_"+w+"_"+g+"' data-f='xlsx'>Excel</button> <button class='btn' style='padding:6px 12px' data-k='grp_"+w+"_"+g+"' data-f='csv'>CSV</button></td>"}).join("")+"</tr>"}).join("")+"</table>";
 
 /* admin: users & desks */
-async function adminLoad(){try{var u=await api("/api/users");$("ulist").innerHTML="<table><tr><th>Username</th><th>Name</th><th>Role</th><th>Active</th></tr>"+u.map(function(x){return"<tr><td>"+esc(x.username)+"</td><td>"+esc(x.name)+"</td><td>"+x.role+"</td><td>"+(x.active?"yes":"disabled")+"</td></tr>"}).join("")+"</table>";
-  var d=await fetch("/api/desks").then(function(r){return r.json()});$("dlist").textContent=d.join(" · ")}catch(e){}}
-$("u_go").onclick=async function(){$("umsg").textContent="";try{await api("/api/users",{username:$("u_un").value,name:$("u_name").value,role:$("u_role").value,password:$("u_pw").value,active:$("u_act").checked});$("umsg").textContent="Saved.";$("u_pw").value="";adminLoad()}catch(e){$("umsg").textContent=e.message}};
-$("d_go").onclick=async function(){try{await api("/api/desks",{name:$("d_name").value});$("d_name").value="";adminLoad()}catch(e){}};
+var ADM={desks:[],users:[]};
+async function adminLoad(){try{ADM=await api("/api/desk-admin");var dn={};ADM.desks.forEach(function(d){dn[d.id]=d.name});
+  var opts=function(sel){return'<option value="">— no desk —</option>'+ADM.desks.map(function(d){return'<option value="'+d.id+'"'+(sel===d.id?" selected":"")+">"+esc(d.name)+"</option>"}).join("")};
+  $("ulist").innerHTML="<table><tr><th>Username</th><th>Name</th><th>Role</th><th>Active</th><th>Desk</th></tr>"+ADM.users.map(function(x){return"<tr><td>"+esc(x.username)+"</td><td>"+esc(x.name)+"</td><td>"+x.role+"</td><td>"+(x.active?"yes":"disabled")+"</td><td>"+(x.role==="volunteer"?'<select data-ud="'+x.id+'" style="padding:6px">'+opts(x.desk_id)+"</select>":"—")+"</td></tr>"}).join("")+"</table>";
+  $("u_desk").innerHTML=opts(null);
+  $("dtable").innerHTML="<table><tr><th>Desk</th><th>Volunteers</th><th></th></tr>"+ADM.desks.map(function(d){var v=ADM.users.filter(function(u){return u.desk_id===d.id&&u.role==="volunteer"}).map(function(u){return esc(u.name)}).join(", ")||"—";return'<tr><td><input data-dn="'+d.id+'" value="'+esc(d.name)+'" style="padding:6px"></td><td>'+v+'</td><td><button class="btn" data-dr="'+d.id+'" style="padding:6px 12px">Rename</button> <button class="btn" data-dd="'+d.id+'" style="padding:6px 12px;color:var(--bad);border-color:var(--bad)">Delete</button></td></tr>'}).join("")+"</table>";
+  $("dmatrix").innerHTML="<table><tr><th>Age group</th>"+ADM.desks.map(function(d){return"<th>"+esc(d.name)+"</th>"}).join("")+"</tr>"+[1,2,3,4,5].map(function(g){return"<tr><td><b>Group "+g+"</b></td>"+ADM.desks.map(function(d){return'<td><input type="checkbox" data-dg="'+d.id+"|"+g+'" '+(d.groups.indexOf(String(g))>=0?"checked":"")+' style="width:26px;height:26px"></td>'}).join("")+"</tr>"}).join("")+"</table>"}catch(e){}}
+$("ulist").onchange=async function(e){var s=e.target.closest("select[data-ud]");if(!s)return;try{await api("/api/users/desk",{id:+s.dataset.ud,desk_id:s.value?+s.value:null});$("umsg").textContent="Desk saved.";adminLoad()}catch(x){$("umsg").textContent=x.message;adminLoad()}};
+$("dmatrix").onchange=async function(e){var k=e.target.closest("input[data-dg]");if(!k)return;var p=k.dataset.dg.split("|");try{await api("/api/desk-groups",{desk_id:+p[0],group:p[1],enabled:k.checked});$("dmsg").innerHTML=""}catch(x){$("dmsg").innerHTML='<div class="msg err">'+esc(x.message)+"</div>";adminLoad()}};
+$("dtable").onclick=async function(e){var t;
+  if(t=e.target.closest("button[data-dr]")){var id=t.dataset.dr,inp=$("dtable").querySelector('input[data-dn="'+id+'"]');try{await api("/api/desks/rename",{id:+id,name:inp.value});$("dmsg").innerHTML='<div class="msg ok">Desk renamed.</div>';adminLoad()}catch(x){$("dmsg").innerHTML='<div class="msg err">'+esc(x.message)+"</div>"}return}
+  if(t=e.target.closest("button[data-dd]")){var d=ADM.desks.find(function(z){return String(z.id)===t.dataset.dd});$("dmsg").innerHTML='<div class="msg warn">Delete "'+esc(d.name)+'"?<br><span style="font-size:16px">Volunteers assigned to it will have no desk until you assign another. Participants and check-in history are kept.</span><br><button class="btn" id="dd_yes" data-id="'+d.id+'" style="color:#fff;border-color:#fff;margin-top:8px">Yes, delete desk</button> <button class="btn" id="dd_no" style="color:#fff;border-color:#fff;margin-top:8px">Cancel</button></div>';
+    $("dd_no").onclick=function(){$("dmsg").innerHTML=""};$("dd_yes").onclick=async function(){try{await api("/api/desks/delete",{id:+this.dataset.id,confirm:true});$("dmsg").innerHTML='<div class="msg ok">Desk deleted.</div>';adminLoad()}catch(x){$("dmsg").innerHTML='<div class="msg err">'+esc(x.message)+"</div>"}}}};
+$("u_go").onclick=async function(){$("umsg").textContent="";try{var b={username:$("u_un").value,name:$("u_name").value,role:$("u_role").value,password:$("u_pw").value,active:$("u_act").checked};if($("u_desk").value)b.desk_id=+$("u_desk").value;await api("/api/users",b);$("umsg").textContent="Saved.";$("u_pw").value="";adminLoad()}catch(e){$("umsg").textContent=e.message}};
+$("d_go").onclick=async function(){try{await api("/api/desks",{name:$("d_name").value});$("d_name").value="";$("dmsg").innerHTML="";adminLoad()}catch(e){$("dmsg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}};
 
 async function clr(scope){$("clrmsg").textContent="";try{await api("/api/clear",{confirm:$("clr").value.trim(),scope:scope});$("clr").value="";shown=[];render([]);$("clrmsg").textContent=scope==="all"?"Everything cleared. Import the new Excel file.":"All check-ins cleared."}catch(e){$("clrmsg").textContent=e.message}}
 $("clr1").onclick=function(){clr("checkins")};$("clr2").onclick=function(){clr("all")};
