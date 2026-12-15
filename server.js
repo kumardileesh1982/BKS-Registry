@@ -45,6 +45,7 @@ if (!db.prepare('select 1 from users').get()) {
   addUser('admin', 'Administrator', 'admin', pw);
   console.log(`\n*** First start: login "admin" / password "${pw}" (change it in Admin > Users) ***\n`);
 }
+try { const o = JSON.parse((db.prepare("select v from settings where k='open_groups'").get() || {}).v || '[]'); db.prepare("insert into settings(k,v) values('open_groups',?) on conflict(k) do update set v=excluded.v").run(JSON.stringify(o.map(x => String(x).replace(/^Group\s*/i, '')).filter(x => /^[1-5]$/.test(x)))); } catch (e) { /* ignore */ }
 for (const r of db.prepare('select id,dob,age,ageyrs from regs').all()) { const c = computeGroup(r); if (c.age !== r.age || c.ageyrs !== r.ageyrs) db.prepare('update regs set age=?,ageyrs=? where id=?').run(c.age, c.ageyrs, r.id); }
 if (!db.prepare('select 1 from desks').get()) ['Desk 1', 'Desk 2', 'Desk 3'].forEach(n => db.prepare('insert into desks(name) values(?)').run(n));
 
@@ -62,16 +63,17 @@ function dobParts(dob) {
   return null;
 }
 function ageAsOf(dob) { const p = dobParts(dob); if (!p) return null; let a = 2026 - p.y; if (12 < p.mo || (12 === p.mo && 10 < p.da)) a--; return a >= 0 && a < 120 ? a : null; }
-function groupOf(a) { return a == null ? null : a >= 3 && a <= 5 ? 'Group 1' : a >= 6 && a <= 8 ? 'Group 2' : a >= 9 && a <= 11 ? 'Group 3' : a >= 12 && a <= 14 ? 'Group 4' : a >= 15 && a <= 17 ? 'Group 5' : null; }
+function groupOf(a) { return a == null ? null : a >= 3 && a <= 5 ? '1' : a >= 6 && a <= 8 ? '2' : a >= 9 && a <= 11 ? '3' : a >= 12 && a <= 14 ? '4' : a >= 15 && a <= 17 ? '5' : null; }
 function computeGroup(f) {
-  const m = String(f.age || '').match(/group\s*([1-5])\b/i), a = ageAsOf(f.dob);
-  if (m) return { age: 'Group ' + m[1], ageyrs: a != null ? String(a) : (f.ageyrs || '') };
-  if (a != null) return { age: groupOf(a) || ('No group (age ' + a + ')'), ageyrs: String(a) };
-  return { age: f.age || '', ageyrs: f.ageyrs || '' };
+  let raw = String(f.age || '').trim(); if (/^no group/i.test(raw)) raw = '';
+  const m = raw.match(/^(?:group\s*)?([1-5])\s*(?:\(.*\))?$/i), a = ageAsOf(f.dob), ay = a != null ? String(a) : (f.ageyrs || '');
+  if (m) return { age: m[1], ageyrs: ay };
+  if (a != null && groupOf(a)) return { age: groupOf(a), ageyrs: ay };
+  return { age: raw, ageyrs: ay };
 }
 function ageOf(r) { const a = ageAsOf(r.dob); return a != null ? String(a) : (r.ageyrs && /^\d+$/.test(r.ageyrs) ? r.ageyrs : ''); }
 function openGroups() { try { return JSON.parse((db.prepare("select v from settings where k='open_groups'").get() || {}).v || '[]'); } catch (e) { return []; } }
-const groupKey = r => /^Group [1-5]$/.test(r.age || '') ? r.age : 'Other';
+const groupKey = r => /^[1-5]$/.test(r.age || '') ? r.age : 'Other';
 const SEL = 'select r.*, a.at a_at, a.desk a_desk, a.vol a_vol from regs r left join attendance a on a.reg_id=r.id';
 const shape = r => ({ id: r.id, first: r.first, last: r.last, name: r.name, regid: r.regid, approved: approved(r), eligible: isPaid(r.paystatus), group: groupKey(r), grpOpen: openGroups().includes(groupKey(r)), status: r.status, dob: r.dob, age: r.age, ageyrs: ageOf(r), gender: r.gender, school: r.school, whatsapp: r.whatsapp, mobile: r.mobile, parent: r.parent, country: r.country, pay: r.pay, paystatus: isPaid(r.paystatus) ? 'Paid' : (r.paystatus || 'Unpaid'), paid: isPaid(r.paystatus), payDesk: r.pay_desk, payBy: r.pay_by, payAt: r.pay_at, cpr: r.nid_last4 ? '*****' + r.nid_last4 : '—', att: r.a_at ? { at: r.a_at, desk: r.a_desk, vol: r.a_vol } : null, source: r.source });
 function session(req) {
@@ -128,7 +130,7 @@ H['GET /api/search'] = (q, res, b, s) => {
 H['POST /api/checkin'] = (q, res, b, s) => {
   const r = db.prepare('select * from regs where id=?').get(+b.id); if (!r) return fail(res, 404, 'Not found');
   if (!isPaid(r.paystatus)) return fail(res, 403, 'Not paid: accept payment before check-in');
-  if (!openGroups().includes(groupKey(r))) return fail(res, 403, (groupKey(r) === 'Other' ? 'No age group set' : groupKey(r) + ' is not open for check-in now'));
+  if (!openGroups().includes(groupKey(r))) return fail(res, 403, (groupKey(r) === 'Other' ? 'No age group set' : 'Group ' + groupKey(r) + ' is not open for check-in now'));
   const at = nowIso(), c = db.prepare('insert or ignore into attendance(reg_id,at,desk,vol) values(?,?,?,?)').run(r.id, at, s.desk, s.name);
   if (c.changes === 1) { audit(s.username, 'check_in', r.regid || r.k); return ok(res, { result: 'checked_in', at, desk: s.desk, vol: s.name }); }
   const a = db.prepare('select * from attendance where reg_id=?').get(r.id); ok(res, { result: 'already', at: a.at, desk: a.desk, vol: a.vol });
@@ -148,7 +150,7 @@ H['POST /api/spot'] = (q, res, b, s) => {
   const need = ['first', 'last', 'nid', 'mobile'].filter(k => !String(b[k] || '').trim());
   if (need.length) return fail(res, 400, 'Required: first name, last name, National ID, mobile');
   const sa = ageAsOf(b.dob); if (sa == null) return fail(res, 400, 'Date of birth is required to set the age group');
-  if (!groupOf(sa)) return fail(res, 400, `Age ${sa} (as on 10 Dec 2026) is outside the competition groups (3 to 17 years)`);
+  if (!groupOf(sa)) return fail(res, 400, `Age ${sa} (as on 10 Dec 2026) is outside age groups 1 to 5 (3 to 17 years). Registration not allowed.`);
   const h = hashId(b.nid);
   if (!b.force && db.prepare('select 1 from regs where nid_hash=?').get(h)) return fail(res, 409, 'A registration with this National ID already exists', { duplicate: true });
   const n = (db.prepare('select max(id) m from regs').get().m || 0) + 1, regid = 'SPOT-' + String(n).padStart(4, '0');
@@ -202,7 +204,7 @@ H['GET /api/qr'] = (q, res, b, s) => {
   let cpr = null; try { if (r.nid_enc) cpr = decId(r.nid_enc); } catch (e) { cpr = null; }
   audit(s.username, 'qr_print', r.regid || String(r.id)); ok(res, { cpr });
 };
-const GROUPS = ['Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5', 'Other'];
+const GROUPS = ['1', '2', '3', '4', '5'];
 H['GET /api/groups'] = (q, res) => ok(res, { open: openGroups(), all: GROUPS });
 H['POST /api/groups'] = adminOnly((q, res, b, s) => {
   const open = (Array.isArray(b.open) ? b.open : []).filter(g => GROUPS.includes(g));

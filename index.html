@@ -60,7 +60,7 @@ header{align-items:center}#slip .qr{width:44mm;height:44mm;padding:3mm;margin:6m
 <section id="p-spot" class="hide">
   <h3 style="color:var(--pri)">Spot registration</h3>
   <div class="g2" id="spotf"></div>
-  <div id="s_grp" class="card" style="font-weight:700">Age group: enter the date of birth</div>
+  <div class="card"><span class="mut">Age group (filled automatically from the date of birth, as on 10 Dec 2026)</span><input id="s_agegrp" readonly placeholder="Enter date of birth" style="font-size:30px;font-weight:800;text-align:center;margin-top:6px"><div id="s_grp" style="font-weight:700;margin-top:6px"></div></div>
   <label style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="s_paid" style="width:28px;height:28px" checked> Payment received now at this desk</label>
   <div id="spotmsg"></div>
   <button class="go" id="spotgo" style="background:var(--pri);font-size:24px">Register</button>
@@ -132,10 +132,10 @@ function fld(l,v){return'<div><span>'+l+'</span><div>'+(esc(v)||"—")+"</div></
 function render(list){shown=list;$("res").innerHTML=list.map(function(r,i){
   var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(ME.role==="admin"?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span> <button class="btn" data-pay="'+r.id+'" style="padding:8px 14px">Accept payment at '+esc(ME.desk)+"</button>";
   return'<div class="card"><div class="name"><b>'+esc(r.first||r.name)+"</b> <b>"+esc(r.last||"")+"</b></div>"+
-  '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> <span class=\"badge\" style=\"background:var(--"+(r.grpOpen?"ok":"bad")+")\">"+(r.group==="Other"?"NO GROUP":esc(r.group).toUpperCase())+(r.grpOpen?" OPEN":" CLOSED")+"</span> "+(r.status?'<span class="mut">Excel status: '+esc(r.status)+"</span>":"")+"</div>"+
+  '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> <span class=\"badge\" style=\"background:var(--"+(r.grpOpen?"ok":"bad")+")\">"+(r.group==="Other"?"NO GROUP":"GROUP "+esc(r.group))+(r.grpOpen?" OPEN":" CLOSED")+"</span> "+(r.status?'<span class="mut">Excel status: '+esc(r.status)+"</span>":"")+"</div>"+
   '<div class="g">'+fld("Date of birth",r.dob)+fld("Age",r.ageyrs?r.ageyrs+" years":"")+fld("Age group",r.age)+fld("Gender",r.gender)+fld("School name",r.school)+fld("WhatsApp number",r.whatsapp)+fld("Mobile",r.mobile)+fld("Registration ID",r.regid)+fld("National ID",r.cpr)+fld("Parent name",r.parent)+fld("Country of residence",r.country)+fld("Payment method",r.pay)+"</div>"+
   '<div style="margin:8px 0">Payment: '+pay+"</div>"+
-  (r.att?'<div class="msg warn">ALREADY CHECKED IN '+esc(fmt(r.att.at))+"<br>"+esc(r.att.desk)+" · "+esc(r.att.vol)+'</div><button class="btn" data-p="'+i+'" style="width:100%;margin-top:6px">Reprint slip</button>':r.paid&&r.grpOpen?'<button class="go" data-i="'+i+'">CHECK IN</button>':'<div class="msg warn">NOT ELIGIBLE FOR CHECK IN<br><span style="font-size:16px">'+(!r.paid?"Payment not received. Accept payment above to enable check-in.":(r.group==="Other"?"No age group set. Ask an admin.":esc(r.group)+" is not open for check-in now."))+"</span></div>")+(ME.role==="admin"&&!r.att?'<button class="btn" data-pn="'+i+'" style="width:100%;margin-top:6px">Print slip without check-in (admin)</button>':"")+"</div>"}).join("")}
+  (r.att?'<div class="msg warn">ALREADY CHECKED IN '+esc(fmt(r.att.at))+"<br>"+esc(r.att.desk)+" · "+esc(r.att.vol)+'</div><button class="btn" data-p="'+i+'" style="width:100%;margin-top:6px">Reprint slip</button>':r.paid&&r.grpOpen?'<button class="go" data-i="'+i+'">CHECK IN</button>':'<div class="msg warn">NOT ELIGIBLE FOR CHECK IN<br><span style="font-size:16px">'+(!r.paid?"Payment not received. Accept payment above to enable check-in.":(r.group==="Other"?"No age group set. Ask an admin.":"Group "+esc(r.group)+" is not open for check-in now."))+"</span></div>")+(ME.role==="admin"&&!r.att?'<button class="btn" data-pn="'+i+'" style="width:100%;margin-top:6px">Print slip without check-in (admin)</button>':"")+"</div>"}).join("")}
 $("res").onclick=async function(e){if(busy)return;var t;
   if(t=e.target.closest("button[data-pn]")){var pn=shown[+t.dataset.pn];slip(pn,null);return}
   if(t=e.target.closest("button[data-p]")){var pr=shown[+t.dataset.p];slip(pr,pr.att);return}
@@ -146,11 +146,11 @@ $("res").onclick=async function(e){if(busy)return;var t;
       if(x.result==="checked_in"){say("ok","✔ "+(r.first||r.name||"")+" "+(r.last||"")+" checked in");render([]);$("q").value="";$("q").focus();if(localStorage.getItem("bks_print")==="1")slip(r,x)}
       else{say("warn","ALREADY CHECKED IN at "+fmt(x.at)+" — "+x.desk+" by "+x.vol);await find(last.q,last.m,true)}}
     catch(x){say("err",x.message)}busy=false}};
-var GROUPS=["Group 1","Group 2","Group 3","Group 4","Group 5","Other"],gopen=[];
+var GROUPS=["1","2","3","4","5"],gopen=[];
 async function loadGroups(){try{var g=await api("/api/groups");gopen=g.open;drawGroups()}catch(e){}}
 function drawGroups(){var ae=document.activeElement;if(ae&&ae.tagName==="INPUT"&&$("gbar").contains(ae))return;
-  if(ME&&ME.role==="admin")$("gbar").innerHTML="<b>Open for check-in</b> <span class='mut'>(tick the groups allowed now)</span><div style='display:flex;gap:14px;flex-wrap:wrap;margin-top:8px'>"+GROUPS.map(function(g){return"<label style='display:flex;gap:8px;align-items:center'><input type='checkbox' data-g='"+g+"' "+(gopen.indexOf(g)>=0?"checked":"")+" style='width:26px;height:26px'> "+(g==="Other"?"No group":g)+"</label>"}).join("")+"</div>";
-  else $("gbar").innerHTML="<b>Open for check-in now:</b> "+(gopen.length?gopen.map(function(g){return"<span class='badge' style='background:var(--ok)'>"+(g==="Other"?"No group":g)+"</span>"}).join(" "):"<span class='badge' style='background:var(--bad)'>None. Ask an admin.</span>")}
+  if(ME&&ME.role==="admin")$("gbar").innerHTML="<b>Open for check-in</b> <span class='mut'>(tick the groups allowed now)</span><div style='display:flex;gap:14px;flex-wrap:wrap;margin-top:8px'>"+GROUPS.map(function(g){return"<label style='display:flex;gap:8px;align-items:center'><input type='checkbox' data-g='"+g+"' "+(gopen.indexOf(g)>=0?"checked":"")+" style='width:26px;height:26px'> Group "+g+"</label>"}).join("")+"</div>";
+  else $("gbar").innerHTML="<b>Open for check-in now:</b> "+(gopen.length?gopen.map(function(g){return"<span class='badge' style='background:var(--ok)'>Group "+g+"</span>"}).join(" "):"<span class='badge' style='background:var(--bad)'>None. Ask an admin.</span>")}
 $("gbar").onchange=async function(e){var c=e.target.closest("input[data-g]");if(!c)return;var set=[].map.call($("gbar").querySelectorAll("input[data-g]:checked"),function(x){return x.dataset.g});try{await api("/api/groups",{open:set});gopen=set;if(last.q)find(last.q,last.m,true)}catch(x){say("err",x.message);loadGroups()}};
 setInterval(function(){if(!busy&&ME&&!$("p-check").classList.contains("hide")){loadGroups();if(shown.length&&last.q)find(last.q,last.m,true)}},4000);
 
@@ -178,8 +178,11 @@ async function slip(r,a){var b4=localStorage.getItem("bks_psize")==="b4";
 var SF=[["first","First name *"],["last","Last name *"],["nid","National ID / CPR *"],["mobile","Mobile *"],["whatsapp","WhatsApp number"],["dob","Date of birth *","date"],["gender","Gender","select:Male,Female"],["school","School name"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method","select:Cash,Card,BenefitPay,Other"]];
 $("spotf").innerHTML=SF.map(function(f){var s=f[2]&&f[2].indexOf("select:")===0;return"<div><span class='mut'>"+f[1]+"</span>"+(s?"<select id='s_"+f[0]+"'><option value=''>—</option>"+f[2].slice(7).split(",").map(function(o){return"<option>"+o+"</option>"}).join("")+"</select>":"<input id='s_"+f[0]+"' type='"+(f[2]||"text")+"' autocomplete='off'>")+"</div>"}).join("");
 function grpOf(dob){var m=String(dob||"").match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return null;var a=2026-(+m[1]);if(12<+m[2]||(12===+m[2]&&10<+m[3]))a--;var g=a>=3&&a<=5?1:a>=6&&a<=8?2:a>=9&&a<=11?3:a>=12&&a<=14?4:a>=15&&a<=17?5:0;return{age:a,g:g}}
-function showGrp(){var x=grpOf($("s_dob").value);$("s_grp").innerHTML=!x?"Age group: enter the date of birth":x.g?'Age <span style="color:var(--ok)">'+x.age+'</span> on 10 Dec 2026 → <span style="color:var(--ok)">Group '+x.g+"</span>":'<span style="color:var(--bad)">Age '+x.age+" on 10 Dec 2026 is outside all groups (3 to 17 years)</span>"}
-$("s_dob").oninput=showGrp;$("s_dob").onchange=showGrp;
+function showGrp(){var x=grpOf($("s_dob").value);$("s_agegrp").value=x&&x.g?x.g:"";
+  $("s_grp").innerHTML=!x?'<span class="mut">Enter the date of birth</span>':x.g?'Age <span style="color:var(--ok)">'+x.age+"</span> on 10 Dec 2026":'<span style="color:var(--bad)">Age '+x.age+" on 10 Dec 2026 is outside age groups 1 to 5 (3 to 17 years). Registration not allowed.</span>";
+  $("spotgo").disabled=!(x&&x.g)}
+function fileGrp(o){var m=/^\s*(?:group\s*)?([1-5])\s*(?:\(.*\))?$/i.exec(String(o.age||""));if(m)return m[1];var d=String(o.dob||""),y,mo,da,x;if(x=d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)){y=+x[1];mo=+x[2];da=+x[3]}else if(x=d.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/)){da=+x[1];mo=+x[2];y=+x[3]}else return"";var a=2026-y;if(12<mo||(12===mo&&10<da))a--;return a>=3&&a<=5?"1":a>=6&&a<=8?"2":a>=9&&a<=11?"3":a>=12&&a<=14?"4":a>=15&&a<=17?"5":""}
+$("s_dob").oninput=showGrp;$("s_dob").onchange=showGrp;showGrp();
 async function spot(force){var b={force:force,paidNow:$("s_paid").checked};SF.forEach(function(f){b[f[0]]=$("s_"+f[0]).value.trim()});$("spotmsg").innerHTML="";
   try{var r=await api("/api/spot",b);SF.forEach(function(f){$("s_"+f[0]).value=""});showGrp();tab("check");say("ok","Spot registration created: "+r.result.regid);render([r.result]);last={q:"",m:"cpr"}}
   catch(e){if(e.data&&e.data.duplicate)$("spotmsg").innerHTML='<div class="msg warn">'+esc(e.message)+'<br><button class="btn" id="sforce" style="color:#fff;border-color:#fff;margin-top:8px">Register anyway</button></div>';else $("spotmsg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>";
@@ -189,7 +192,7 @@ $("spotgo").onclick=function(){spot(false)};
 /* dashboard */
 async function dash(){try{var s=await api("/api/stats");
   $("stat").innerHTML=[["Registrations",s.total],["Paid (Approved)",s.paid],["Not paid",s.total-s.paid],["Checked in",s.checkedIn],["Awaiting check-in",Math.max(s.paid-s.checkedIn,0)],["Attendance of paid",(s.paid?Math.round(s.checkedIn/s.paid*1000)/10:0)+"%"],["Spot registrations",s.spot]].map(function(x){return"<div>"+x[0]+"<b>"+x[1]+"</b></div>"}).join("");
-  $("age").innerHTML=Object.keys(s.byAge).map(function(k){return"<div>"+esc(k)+": "+s.byAge[k].in+" / "+s.byAge[k].total+"</div>"}).join("")||'<span class="mut">No data</span>';
+  $("age").innerHTML=Object.keys(s.byAge).map(function(k){return"<div>"+(/^[1-5]$/.test(k)?"Group "+k:esc(k))+": "+s.byAge[k].in+" / "+s.byAge[k].total+"</div>"}).join("")||'<span class="mut">No data</span>';
   $("bydesk").innerHTML=Object.keys(s.byDesk).map(function(k){return"<div>"+esc(k)+": "+s.byDesk[k]+"</div>"}).join("")||'<span class="mut">None yet</span>';
   $("paydesk").innerHTML=Object.keys(s.payDesk).map(function(k){return"<div>"+esc(k)+": "+s.payDesk[k]+" payments</div>"}).join("")||'<span class="mut">None yet</span>';
   $("latest").innerHTML="<table>"+s.latest.map(function(l){return"<tr><td>"+esc(new Date(l.at).toLocaleTimeString())+"</td><td>"+esc(l.name)+"</td><td>"+esc(l.desk)+"</td><td>"+esc(l.vol)+"</td></tr>"}).join("")+"</table>"}catch(e){}}
@@ -201,9 +204,9 @@ $("file").onchange=function(){var f=this.files[0];if(!f)return;if(!window.XLSX){
   var rd=new FileReader();rd.onload=function(){var wb=XLSX.read(rd.result,{type:"array"});var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:""});
     var hi=rows.findIndex(function(r){return r.some(function(c){return/national\s*id|cpr/i.test(c)})});if(hi<0)hi=0;var m=mapH(rows[hi].map(String)),vals=Object.keys(m).map(function(k){return m[k]});
     var out=[];rows.slice(hi+1).forEach(function(r){if(!r.some(function(c){return String(c).trim()}))return;var o={};Object.keys(m).forEach(function(c){o[m[c]]=String(r[c]||"").trim()});out.push(o)});
-    var ap=out.filter(function(o){return/^\s*approved\s*$/i.test(o.status||"")}).length,miss=out.filter(function(o){return!o.nid}).length;
+    var ap=out.filter(function(o){return/^\s*approved\s*$/i.test(o.status||"")}).length,miss=out.filter(function(o){return!o.nid}).length,nog=out.filter(function(o){return!fileGrp(o)}).length;
     var bad=vals.indexOf("nid")<0?"No National ID column found.":vals.indexOf("status")<0?"No Status column found. It is needed to know who has paid.":"";
-    $("imp").innerHTML="<p>Found <b>"+out.length+"</b> rows. Approved (paid): <b>"+ap+"</b>. Approval (not paid): <b>"+(out.length-ap)+"</b>. Missing National ID: <b>"+miss+'</b>.</p><p class="mut">Matched columns: '+esc(Object.keys(m).map(function(c){return rows[hi][c]+" → "+m[c]}).join("; "))+"</p>"+(bad?'<div class="msg err">'+bad+"</div>":'<button class="btn pri" id="doimp">Import into the shared database</button>');
+    $("imp").innerHTML="<p>Found <b>"+out.length+"</b> rows. Approved (paid): <b>"+ap+"</b>. Approval (not paid): <b>"+(out.length-ap)+"</b>. Missing National ID: <b>"+miss+'</b>. Without a valid age group (1 to 5): <b>'+nog+'</b>.</p><p class="mut">Matched columns: '+esc(Object.keys(m).map(function(c){return rows[hi][c]+" → "+m[c]}).join("; "))+"</p>"+(bad?'<div class="msg err">'+bad+"</div>":'<button class="btn pri" id="doimp">Import into the shared database</button>');
     var b=$("doimp");if(b)b.onclick=async function(){b.disabled=true;try{var r=await api("/api/import",{rows:out});$("imp").innerHTML='<div class="msg ok">New: '+r.inserted+" · Updated: "+r.updated+" · Skipped (no ID): "+r.skipped+"</div>"}catch(e){$("imp").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}}};
   rd.readAsArrayBuffer(f)};
 
