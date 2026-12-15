@@ -8,7 +8,7 @@ fs.mkdirSync(DATA, { recursive: true });
 const db = new DatabaseSync(path.join(DATA, 'bks.db'));
 db.exec(`pragma journal_mode=wal; pragma busy_timeout=5000; pragma foreign_keys=on;
 create table if not exists users(id integer primary key, username text unique not null, name text not null,
-  role text not null check(role in('admin','volunteer')), salt text not null, hash text not null, active integer not null default 1);
+  role text not null check(role in('admin','manager','volunteer')), salt text not null, hash text not null, active integer not null default 1);
 create table if not exists desks(id integer primary key, name text unique not null);
 create table if not exists sessions(token text primary key, user_id integer not null, desk text not null, created integer not null);
 create table if not exists regs(id integer primary key, k text unique not null, regid text, first text, last text, name text,
@@ -21,6 +21,11 @@ create table if not exists settings(k text primary key, v text);
 create table if not exists audit(id integer primary key, at text default (datetime('now')), actor text, action text, detail text);`);
 
 try { db.exec('alter table regs add column nid_enc text'); } catch (e) { /* already exists */ }
+try { db.exec('alter table sessions add column ttl integer'); } catch (e) { /* already exists */ }
+if (!String((db.prepare("select sql from sqlite_master where name='users'").get() || {}).sql).includes("'manager'")) {
+  db.exec("begin"); db.exec("create table users_new(id integer primary key, username text unique not null, name text not null, role text not null check(role in('admin','manager','volunteer')), salt text not null, hash text not null, active integer not null default 1); insert into users_new select id,username,name,role,salt,hash,active from users; drop table users; alter table users_new rename to users;"); db.exec("commit");
+}
+db.prepare('delete from sessions where created < ?').run(Date.now() - 31 * 86400e3);
 // ---------- secrets & passwords ----------
 const keyFile = path.join(DATA, 'secret.key');
 if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
@@ -78,8 +83,8 @@ const SEL = 'select r.*, a.at a_at, a.desk a_desk, a.vol a_vol from regs r left 
 const shape = r => ({ id: r.id, first: r.first, last: r.last, name: r.name, regid: r.regid, approved: approved(r), eligible: isPaid(r.paystatus), group: groupKey(r), grpOpen: openGroups().includes(groupKey(r)), status: r.status, dob: r.dob, age: r.age, ageyrs: ageOf(r), gender: r.gender, school: r.school, whatsapp: r.whatsapp, mobile: r.mobile, parent: r.parent, country: r.country, pay: r.pay, paystatus: isPaid(r.paystatus) ? 'Paid' : (r.paystatus || 'Unpaid'), paid: isPaid(r.paystatus), payDesk: r.pay_desk, payBy: r.pay_by, payAt: r.pay_at, cpr: r.nid_last4 ? '*****' + r.nid_last4 : '—', att: r.a_at ? { at: r.a_at, desk: r.a_desk, vol: r.a_vol } : null, source: r.source });
 function session(req) {
   const m = (req.headers.cookie || '').match(/(?:^|;\s*)sid=([a-f0-9]+)/); if (!m) return null;
-  const s = db.prepare('select s.token,s.desk,s.created,u.id,u.name,u.role,u.username,u.active from sessions s join users u on u.id=s.user_id where s.token=?').get(m[1]);
-  if (!s || !s.active || Date.now() - s.created > 12 * 3600e3) return null; return s;
+  const s = db.prepare('select s.token,s.desk,s.created,s.ttl,u.id,u.name,u.role,u.username,u.active from sessions s join users u on u.id=s.user_id where s.token=?').get(m[1]);
+  if (!s || !s.active || Date.now() - s.created > (s.ttl || 12 * 3600e3)) return null; return s;
 }
 const fails = new Map();
 const fullName = r => ((r.first || r.name || '') + ' ' + (r.last || '')).trim();
@@ -114,10 +119,11 @@ H['POST /api/login'] = (q, res, b, u, req) => {
   if (!desk) return fail(res, 400, 'Select a desk');
   fails.delete(ip);
   const token = crypto.randomBytes(24).toString('hex');
-  db.prepare('insert into sessions values(?,?,?,?)').run(token, user.id, desk.name, Date.now());
+  const keep = b.remember !== false && !!b.remember;
+  db.prepare('insert into sessions(token,user_id,desk,created,ttl) values(?,?,?,?,?)').run(token, user.id, desk.name, Date.now(), keep ? 30 * 86400e3 : 12 * 3600e3);
   audit(user.username, 'login', desk.name);
   const secure = (req.headers['x-forwarded-proto'] === 'https' || process.env.HTTPS === '1') ? '; Secure' : '';
-  ok(res, { name: user.name, role: user.role, desk: desk.name }, 200, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200${secure}` });
+  ok(res, { name: user.name, role: user.role, desk: desk.name }, 200, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/${keep ? '; Max-Age=2592000' : ''}${secure}` });
 };
 H['POST /api/logout'] = (q, res, b, s) => { db.prepare('delete from sessions where token=?').run(s.token); ok(res, {}, 200, { 'Set-Cookie': 'sid=; Max-Age=0; Path=/' }); };
 H['GET /api/me'] = (q, res, b, s) => ok(res, { name: s.name, role: s.role, desk: s.desk, username: s.username });
@@ -141,14 +147,14 @@ H['POST /api/pay'] = (q, res, b, s) => {
     if (isPaid(r.paystatus)) return ok(res, { already: true });
     db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=? where id=?").run(s.desk, s.name, nowIso(), r.id); audit(s.username, 'payment_accepted', (r.regid || r.k) + ' @' + s.desk);
   } else if (b.status === 'Unpaid') {
-    if (s.role !== 'admin') return fail(res, 403, 'Only an admin can reverse a payment');
+    if (!isStaff(s)) return fail(res, 403, 'Only an admin or manager can reverse a payment');
     db.prepare("update regs set paystatus='Unpaid',pay_desk=null,pay_by=null,pay_at=null where id=?").run(r.id); audit(s.username, 'payment_reversed', r.regid || r.k);
   } else return fail(res, 400, 'Bad status');
   ok(res, {});
 };
 H['POST /api/spot'] = (q, res, b, s) => {
-  const need = ['first', 'last', 'nid', 'mobile'].filter(k => !String(b[k] || '').trim());
-  if (need.length) return fail(res, 400, 'Required: first name, last name, National ID, mobile');
+  const need = ['first', 'last', 'nid', 'mobile', 'gender'].filter(k => !String(b[k] || '').trim());
+  if (need.length) return fail(res, 400, 'Required: first name, last name, National ID, mobile, gender');
   const sa = ageAsOf(b.dob); if (sa == null) return fail(res, 400, 'Date of birth is required to set the age group');
   if (!groupOf(sa)) return fail(res, 400, `Age ${sa} (as on 10 Dec 2026) is outside age groups 1 to 5 (3 to 17 years). Registration not allowed.`);
   const h = hashId(b.nid);
@@ -160,13 +166,15 @@ H['POST /api/spot'] = (q, res, b, s) => {
   audit(s.username, 'spot_registration', regid + ' @' + s.desk);
   ok(res, { result: shape(db.prepare(SEL + ' where r.id=?').get(r.id)) });
 };
+const isStaff = s => s.role === 'admin' || s.role === 'manager';
+const staffOnly = fn => (q, res, b, s, req) => isStaff(s) ? fn(q, res, b, s, req) : fail(res, 403, 'Admin or manager only');
 const adminOnly = fn => (q, res, b, s, req) => s.role === 'admin' ? fn(q, res, b, s, req) : fail(res, 403, 'Admin only');
 H['POST /api/import'] = adminOnly((q, res, b, s) => {
   let i = 0, u = 0, sk = 0; db.exec('begin');
   try { for (const f of (b.rows || [])) { const x = upsertRow(f, 'import'); x === 'i' ? i++ : x === 'u' ? u++ : sk++; } db.exec('commit'); } catch (e) { db.exec('rollback'); throw e; }
   audit(s.username, 'import', `${i} new, ${u} updated, ${sk} skipped`); ok(res, { inserted: i, updated: u, skipped: sk });
 });
-H['GET /api/stats'] = adminOnly((q, res) => {
+H['GET /api/stats'] = staffOnly((q, res) => {
   const one = sql => db.prepare(sql).get(), all = sql => db.prepare(sql).all();
   const rows = all(SEL), appr = rows.filter(approved), ci = rows.filter(r => r.a_at);
   const byAge = {}; rows.forEach(r => { const k = r.age || 'Unknown'; (byAge[k] = byAge[k] || { total: 0, in: 0 }).total++; if (r.a_at) byAge[k].in++; });
@@ -176,20 +184,23 @@ H['GET /api/stats'] = adminOnly((q, res) => {
     latest: ci.sort((a, b) => b.a_at.localeCompare(a.a_at)).slice(0, 15).map(r => ({ name: fullName(r), at: r.a_at, desk: r.a_desk, vol: r.a_vol })) });
 });
 const HEAD = ['First name', 'Last name', 'Registration ID', 'National ID', 'Excel status', 'Date of birth', 'Age', 'Age group', 'Gender', 'School', 'WhatsApp', 'Mobile', 'Parent', 'Country', 'Payment method', 'Payment status', 'Payment accepted at desk', 'Payment accepted by', 'Payment time', 'Attendance', 'Checked in at', 'Check-in desk', 'Check-in volunteer', 'Source'];
-H['GET /api/export'] = adminOnly((q, res) => {
+H['GET /api/export'] = staffOnly((q, res) => {
   const kind = q.get('kind') || 'all'; let rows = db.prepare(SEL).all();
   const cnt = {}; rows.forEach(r => r.nid_hash && (cnt[r.nid_hash] = (cnt[r.nid_hash] || 0) + 1));
-  const f = { checked_in: r => r.a_at, pending: r => isPaid(r.paystatus) && !r.a_at, not_approved: r => !approved(r), missing_id: r => !r.nid_hash, duplicates: r => r.nid_hash && cnt[r.nid_hash] > 1, payments: r => isPaid(r.paystatus), unpaid: r => !isPaid(r.paystatus), spot: r => r.source === 'spot' }[kind];
+  const gm = kind.match(/^grp_(in|out)_([1-5])$/);
+  const f = gm ? (r => groupKey(r) === gm[2] && (gm[1] === 'in' ? !!r.a_at : !r.a_at)) : { checked_in: r => r.a_at, pending: r => isPaid(r.paystatus) && !r.a_at, not_approved: r => !approved(r), missing_id: r => !r.nid_hash, duplicates: r => r.nid_hash && cnt[r.nid_hash] > 1, payments: r => isPaid(r.paystatus), unpaid: r => !isPaid(r.paystatus), spot: r => r.source === 'spot' }[kind];
   if (f) rows = rows.filter(f);
   if (kind === 'payments') rows.sort((a, b) => (a.pay_desk || '').localeCompare(b.pay_desk || '') || (a.pay_at || '').localeCompare(b.pay_at || ''));
   ok(res, { head: HEAD, rows: rows.map(r => [r.first || r.name, r.last, r.regid, r.nid_last4 ? '*****' + r.nid_last4 : '', r.status || '', r.dob, ageOf(r), r.age, r.gender, r.school, r.whatsapp, r.mobile, r.parent, r.country, r.pay, isPaid(r.paystatus) ? 'Paid' : 'Unpaid', r.pay_desk || '', r.pay_by || '', r.pay_at || '', r.a_at ? 'Checked in' : 'Pending', r.a_at || '', r.a_desk || '', r.a_vol || '', r.source]) });
 });
-H['GET /api/users'] = adminOnly((q, res) => ok(res, db.prepare('select id,username,name,role,active from users order by username').all()));
-H['POST /api/users'] = adminOnly((q, res, b, s) => {
-  const un = String(b.username || '').trim().toLowerCase(), role = b.role === 'admin' ? 'admin' : 'volunteer';
+H['GET /api/users'] = staffOnly((q, res) => ok(res, db.prepare('select id,username,name,role,active from users order by username').all()));
+H['POST /api/users'] = staffOnly((q, res, b, s) => {
+  const un = String(b.username || '').trim().toLowerCase(), role = b.role === 'admin' ? 'admin' : b.role === 'manager' ? 'manager' : 'volunteer';
+  if (s.role === 'manager' && role !== 'volunteer') return fail(res, 403, 'Managers can only manage volunteer accounts');
   if (!/^[a-z0-9._-]{3,30}$/.test(un)) return fail(res, 400, 'Username: 3-30 letters, digits, . _ -');
   if (b.password && String(b.password).length < 8) return fail(res, 400, 'Password must be at least 8 characters');
   const u = db.prepare('select * from users where username=?').get(un);
+  if (u && s.role === 'manager' && u.role !== 'volunteer') return fail(res, 403, 'Managers can only manage volunteer accounts');
   if (!u) { if (!b.password) return fail(res, 400, 'Password required for a new user'); addUser(un, b.name || un, role, String(b.password)); audit(s.username, 'user_create', un); return ok(res, {}); }
   if (u.id === s.id && (b.active === false || role !== 'admin')) return fail(res, 400, 'You cannot disable or demote yourself');
   db.prepare('update users set name=?,role=?,active=? where id=?').run(b.name || u.name, role, b.active === false ? 0 : 1, u.id);
@@ -197,16 +208,17 @@ H['POST /api/users'] = adminOnly((q, res, b, s) => {
   if (b.active === false) db.prepare('delete from sessions where user_id=?').run(u.id);
   audit(s.username, 'user_update', un); ok(res, {});
 });
-H['POST /api/desks'] = adminOnly((q, res, b, s) => { const n = String(b.name || '').trim(); if (!n) return fail(res, 400, 'Name required'); db.prepare('insert or ignore into desks(name) values(?)').run(n); audit(s.username, 'desk_add', n); ok(res, {}); });
+H['POST /api/desks'] = staffOnly((q, res, b, s) => { const n = String(b.name || '').trim(); if (!n) return fail(res, 400, 'Name required'); db.prepare('insert or ignore into desks(name) values(?)').run(n); audit(s.username, 'desk_add', n); ok(res, {}); });
 H['GET /api/qr'] = (q, res, b, s) => {
   const r = db.prepare('select id,regid,nid_enc from regs where id=?').get(+q.get('id'));
   if (!r) return fail(res, 404, 'Not found');
+  if (!isStaff(s) && !db.prepare('select 1 from attendance where reg_id=?').get(r.id)) return fail(res, 403, 'Only an admin or manager can print before check-in');
   let cpr = null; try { if (r.nid_enc) cpr = decId(r.nid_enc); } catch (e) { cpr = null; }
   audit(s.username, 'qr_print', r.regid || String(r.id)); ok(res, { cpr });
 };
 const GROUPS = ['1', '2', '3', '4', '5'];
 H['GET /api/groups'] = (q, res) => ok(res, { open: openGroups(), all: GROUPS });
-H['POST /api/groups'] = adminOnly((q, res, b, s) => {
+H['POST /api/groups'] = staffOnly((q, res, b, s) => {
   const open = (Array.isArray(b.open) ? b.open : []).filter(g => GROUPS.includes(g));
   db.prepare("insert into settings(k,v) values('open_groups',?) on conflict(k) do update set v=excluded.v").run(JSON.stringify(open));
   audit(s.username, 'groups_open', open.join(',') || 'none'); ok(res, { open });
