@@ -17,8 +17,10 @@ create table if not exists regs(id integer primary key, k text unique not null, 
   paystatus text, pay_desk text, pay_by text, pay_at text, created text not null default (datetime('now')));
 create index if not exists i_nid on regs(nid_hash); create index if not exists i_mob on regs(mobile8);
 create table if not exists attendance(reg_id integer primary key references regs(id), at text not null, desk text not null, vol text not null);
+create table if not exists settings(k text primary key, v text);
 create table if not exists audit(id integer primary key, at text default (datetime('now')), actor text, action text, detail text);`);
 
+try { db.exec('alter table regs add column nid_enc text'); } catch (e) { /* already exists */ }
 // ---------- secrets & passwords ----------
 const keyFile = path.join(DATA, 'secret.key');
 if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
@@ -28,6 +30,10 @@ const nowIso = () => new Date().toISOString();
 const normId = raw => { const s = String(raw || '').trim(); const m = s.match(/(?<!\d)\d{9}(?!\d)/); return (m ? m[0] : s).replace(/[\s\-_.]/g, '').toUpperCase(); };
 const digits = s => String(s || '').replace(/\D/g, '');
 const hashId = id => crypto.createHmac('sha256', PEPPER).update(normId(id)).digest('hex');
+// National ID is also kept encrypted (AES-256-GCM) so it can be printed in a slip QR code. Never returned by search or reports.
+const ENCKEY = crypto.createHash('sha256').update('enc:' + PEPPER).digest();
+const encId = id => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', ENCKEY, iv); const e = Buffer.concat([c.update(id, 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), e]).toString('base64'); };
+const decId = b64 => { const b = Buffer.from(b64, 'base64'), d = crypto.createDecipheriv('aes-256-gcm', ENCKEY, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); };
 const audit = (actor, action, detail) => db.prepare('insert into audit(actor,action,detail) values(?,?,?)').run(actor || '', action, detail || '');
 
 function addUser(username, name, role, pw) {
@@ -39,6 +45,7 @@ if (!db.prepare('select 1 from users').get()) {
   addUser('admin', 'Administrator', 'admin', pw);
   console.log(`\n*** First start: login "admin" / password "${pw}" (change it in Admin > Users) ***\n`);
 }
+for (const r of db.prepare('select id,dob,age,ageyrs from regs').all()) { const c = computeGroup(r); if (c.age !== r.age || c.ageyrs !== r.ageyrs) db.prepare('update regs set age=?,ageyrs=? where id=?').run(c.age, c.ageyrs, r.id); }
 if (!db.prepare('select 1 from desks').get()) ['Desk 1', 'Desk 2', 'Desk 3'].forEach(n => db.prepare('insert into desks(name) values(?)').run(n));
 
 // ---------- helpers ----------
@@ -47,16 +54,26 @@ const fail = (res, c, m, extra) => ok(res, { error: m, ...extra }, c);
 const readBody = req => new Promise((rs, rj) => { let n = 0; const b = []; req.on('data', c => { n += c.length; if (n > 30e6) { rj(new Error('Too large')); req.destroy(); } else b.push(c); }); req.on('end', () => { try { rs(b.length ? JSON.parse(Buffer.concat(b)) : {}); } catch (e) { rj(new Error('Bad JSON')); } }); });
 const approved = r => /^\s*approved\s*$/i.test(r.status || '');
 const isPaid = s => /^(paid|completed|success(ful)?|received)$/i.test(String(s || '').trim());
-function ageOf(r) {
-  if (r.ageyrs && /^\d+$/.test(r.ageyrs)) return r.ageyrs;
-  const d = String(r.dob || ''); let m, y, mo, da;
-  if ((m = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) { y = +m[1]; mo = +m[2]; da = +m[3]; }
-  else if ((m = d.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/))) { da = +m[1]; mo = +m[2]; y = +m[3]; } else return '';
-  const n = new Date(); let a = n.getFullYear() - y; if (n.getMonth() + 1 < mo || (n.getMonth() + 1 === mo && n.getDate() < da)) a--;
-  return a >= 0 && a < 120 ? String(a) : '';
+// Age groups are calculated from date of birth as on 10 Dec 2026.
+function dobParts(dob) {
+  const d = String(dob || ''); let m;
+  if ((m = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return { y: +m[1], mo: +m[2], da: +m[3] };
+  if ((m = d.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/))) return { y: +m[3], mo: +m[2], da: +m[1] };
+  return null;
 }
+function ageAsOf(dob) { const p = dobParts(dob); if (!p) return null; let a = 2026 - p.y; if (12 < p.mo || (12 === p.mo && 10 < p.da)) a--; return a >= 0 && a < 120 ? a : null; }
+function groupOf(a) { return a == null ? null : a >= 3 && a <= 5 ? 'Group 1' : a >= 6 && a <= 8 ? 'Group 2' : a >= 9 && a <= 11 ? 'Group 3' : a >= 12 && a <= 14 ? 'Group 4' : a >= 15 && a <= 17 ? 'Group 5' : null; }
+function computeGroup(f) {
+  const m = String(f.age || '').match(/group\s*([1-5])\b/i), a = ageAsOf(f.dob);
+  if (m) return { age: 'Group ' + m[1], ageyrs: a != null ? String(a) : (f.ageyrs || '') };
+  if (a != null) return { age: groupOf(a) || ('No group (age ' + a + ')'), ageyrs: String(a) };
+  return { age: f.age || '', ageyrs: f.ageyrs || '' };
+}
+function ageOf(r) { const a = ageAsOf(r.dob); return a != null ? String(a) : (r.ageyrs && /^\d+$/.test(r.ageyrs) ? r.ageyrs : ''); }
+function openGroups() { try { return JSON.parse((db.prepare("select v from settings where k='open_groups'").get() || {}).v || '[]'); } catch (e) { return []; } }
+const groupKey = r => /^Group [1-5]$/.test(r.age || '') ? r.age : 'Other';
 const SEL = 'select r.*, a.at a_at, a.desk a_desk, a.vol a_vol from regs r left join attendance a on a.reg_id=r.id';
-const shape = r => ({ id: r.id, first: r.first, last: r.last, name: r.name, regid: r.regid, approved: approved(r), eligible: isPaid(r.paystatus), status: r.status, dob: r.dob, age: r.age, ageyrs: ageOf(r), gender: r.gender, school: r.school, whatsapp: r.whatsapp, mobile: r.mobile, parent: r.parent, country: r.country, pay: r.pay, paystatus: isPaid(r.paystatus) ? 'Paid' : (r.paystatus || 'Unpaid'), paid: isPaid(r.paystatus), payDesk: r.pay_desk, payBy: r.pay_by, payAt: r.pay_at, cpr: r.nid_last4 ? '*****' + r.nid_last4 : '—', att: r.a_at ? { at: r.a_at, desk: r.a_desk, vol: r.a_vol } : null, source: r.source });
+const shape = r => ({ id: r.id, first: r.first, last: r.last, name: r.name, regid: r.regid, approved: approved(r), eligible: isPaid(r.paystatus), group: groupKey(r), grpOpen: openGroups().includes(groupKey(r)), status: r.status, dob: r.dob, age: r.age, ageyrs: ageOf(r), gender: r.gender, school: r.school, whatsapp: r.whatsapp, mobile: r.mobile, parent: r.parent, country: r.country, pay: r.pay, paystatus: isPaid(r.paystatus) ? 'Paid' : (r.paystatus || 'Unpaid'), paid: isPaid(r.paystatus), payDesk: r.pay_desk, payBy: r.pay_by, payAt: r.pay_at, cpr: r.nid_last4 ? '*****' + r.nid_last4 : '—', att: r.a_at ? { at: r.a_at, desk: r.a_desk, vol: r.a_vol } : null, source: r.source });
 function session(req) {
   const m = (req.headers.cookie || '').match(/(?:^|;\s*)sid=([a-f0-9]+)/); if (!m) return null;
   const s = db.prepare('select s.token,s.desk,s.created,u.id,u.name,u.role,u.username,u.active from sessions s join users u on u.id=s.user_id where s.token=?').get(m[1]);
@@ -66,17 +83,17 @@ const fails = new Map();
 const fullName = r => ((r.first || r.name || '') + ' ' + (r.last || '')).trim();
 
 function upsertRow(f, source) {
-  const nid = normId(f.nid || ''), h = nid ? hashId(nid) : null;
+  const nid = normId(f.nid || ''), h = nid ? hashId(nid) : null, cg = computeGroup(f);
   const k = String(f.regid || '').trim() || h; if (!k) return null;
   const exists = !!db.prepare('select 1 from regs where k=?').get(k);
   const mobile = String(f.mobile || '').trim(), wa = String(f.whatsapp || '').trim();
-  db.prepare(`insert into regs(k,regid,first,last,name,nid_hash,nid_last4,dob,ageyrs,age,gender,school,whatsapp,wa8,mobile,mobile8,parent,country,pay,status,paystatus,source)
-    values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-    on conflict(k) do update set regid=excluded.regid,first=excluded.first,last=excluded.last,name=excluded.name,nid_hash=excluded.nid_hash,nid_last4=excluded.nid_last4,
+  db.prepare(`insert into regs(k,regid,first,last,name,nid_hash,nid_last4,nid_enc,dob,ageyrs,age,gender,school,whatsapp,wa8,mobile,mobile8,parent,country,pay,status,paystatus,source)
+    values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    on conflict(k) do update set regid=excluded.regid,first=excluded.first,last=excluded.last,name=excluded.name,nid_hash=excluded.nid_hash,nid_last4=excluded.nid_last4,nid_enc=excluded.nid_enc,
     dob=excluded.dob,ageyrs=excluded.ageyrs,age=excluded.age,gender=excluded.gender,school=excluded.school,whatsapp=excluded.whatsapp,wa8=excluded.wa8,mobile=excluded.mobile,
     mobile8=excluded.mobile8,parent=excluded.parent,country=excluded.country,pay=excluded.pay,status=excluded.status,
     paystatus=case when regs.pay_desk is not null then regs.paystatus else excluded.paystatus end`)
-    .run(k, String(f.regid || '').trim(), f.first || '', f.last || '', f.name || '', h, nid ? nid.slice(-4) : '', f.dob || '', f.ageyrs || '', f.age || '', f.gender || '', f.school || '',
+    .run(k, String(f.regid || '').trim(), f.first || '', f.last || '', f.name || '', h, nid ? nid.slice(-4) : '', nid ? encId(nid) : null, f.dob || '', cg.ageyrs, cg.age, f.gender || '', f.school || '',
       wa, digits(wa).slice(-8), mobile, digits(mobile).slice(-8), f.parent || '', f.country || '', f.pay || '', f.status || '', (/^\s*approved\s*$/i.test(f.status || '') ? 'Paid' : (f.paystatus || 'Unpaid')), source);
   return exists ? 'u' : 'i';
 }
@@ -111,6 +128,7 @@ H['GET /api/search'] = (q, res, b, s) => {
 H['POST /api/checkin'] = (q, res, b, s) => {
   const r = db.prepare('select * from regs where id=?').get(+b.id); if (!r) return fail(res, 404, 'Not found');
   if (!isPaid(r.paystatus)) return fail(res, 403, 'Not paid: accept payment before check-in');
+  if (!openGroups().includes(groupKey(r))) return fail(res, 403, (groupKey(r) === 'Other' ? 'No age group set' : groupKey(r) + ' is not open for check-in now'));
   const at = nowIso(), c = db.prepare('insert or ignore into attendance(reg_id,at,desk,vol) values(?,?,?,?)').run(r.id, at, s.desk, s.name);
   if (c.changes === 1) { audit(s.username, 'check_in', r.regid || r.k); return ok(res, { result: 'checked_in', at, desk: s.desk, vol: s.name }); }
   const a = db.prepare('select * from attendance where reg_id=?').get(r.id); ok(res, { result: 'already', at: a.at, desk: a.desk, vol: a.vol });
@@ -129,10 +147,12 @@ H['POST /api/pay'] = (q, res, b, s) => {
 H['POST /api/spot'] = (q, res, b, s) => {
   const need = ['first', 'last', 'nid', 'mobile'].filter(k => !String(b[k] || '').trim());
   if (need.length) return fail(res, 400, 'Required: first name, last name, National ID, mobile');
+  const sa = ageAsOf(b.dob); if (sa == null) return fail(res, 400, 'Date of birth is required to set the age group');
+  if (!groupOf(sa)) return fail(res, 400, `Age ${sa} (as on 10 Dec 2026) is outside the competition groups (3 to 17 years)`);
   const h = hashId(b.nid);
   if (!b.force && db.prepare('select 1 from regs where nid_hash=?').get(h)) return fail(res, 409, 'A registration with this National ID already exists', { duplicate: true });
   const n = (db.prepare('select max(id) m from regs').get().m || 0) + 1, regid = 'SPOT-' + String(n).padStart(4, '0');
-  upsertRow({ ...b, regid, status: 'Spot registration', paystatus: 'Unpaid' }, 'spot');
+  upsertRow({ ...b, age: '', ageyrs: '', regid, status: 'Spot registration', paystatus: 'Unpaid' }, 'spot');
   const r = db.prepare('select id from regs where k=?').get(regid);
   if (b.paidNow) db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=? where id=?").run(s.desk, s.name, nowIso(), r.id);
   audit(s.username, 'spot_registration', regid + ' @' + s.desk);
@@ -176,6 +196,19 @@ H['POST /api/users'] = adminOnly((q, res, b, s) => {
   audit(s.username, 'user_update', un); ok(res, {});
 });
 H['POST /api/desks'] = adminOnly((q, res, b, s) => { const n = String(b.name || '').trim(); if (!n) return fail(res, 400, 'Name required'); db.prepare('insert or ignore into desks(name) values(?)').run(n); audit(s.username, 'desk_add', n); ok(res, {}); });
+H['GET /api/qr'] = (q, res, b, s) => {
+  const r = db.prepare('select id,regid,nid_enc from regs where id=?').get(+q.get('id'));
+  if (!r) return fail(res, 404, 'Not found');
+  let cpr = null; try { if (r.nid_enc) cpr = decId(r.nid_enc); } catch (e) { cpr = null; }
+  audit(s.username, 'qr_print', r.regid || String(r.id)); ok(res, { cpr });
+};
+const GROUPS = ['Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5', 'Other'];
+H['GET /api/groups'] = (q, res) => ok(res, { open: openGroups(), all: GROUPS });
+H['POST /api/groups'] = adminOnly((q, res, b, s) => {
+  const open = (Array.isArray(b.open) ? b.open : []).filter(g => GROUPS.includes(g));
+  db.prepare("insert into settings(k,v) values('open_groups',?) on conflict(k) do update set v=excluded.v").run(JSON.stringify(open));
+  audit(s.username, 'groups_open', open.join(',') || 'none'); ok(res, { open });
+});
 H['POST /api/clear'] = adminOnly((q, res, b, s) => {
   if (b.confirm !== 'CLEAR') return fail(res, 400, 'Type CLEAR to confirm');
   const all = b.scope === 'all'; db.exec('begin');
@@ -188,7 +221,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), key = req.method + ' ' + url.pathname;
   res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
   try {
-    if (key === 'GET /' || key === 'GET /index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(__dirname, 'index.html'))); }
+    if (key === 'GET /' || key === 'GET /index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(fs.readFileSync(path.join(__dirname, 'public', 'index.html'))); }
     const h = H[key]; if (!h) return fail(res, 404, 'Not found');
     let body = {};
     if (req.method === 'POST') { if (!/application\/json/.test(req.headers['content-type'] || '')) return fail(res, 415, 'JSON only'); body = await readBody(req); }

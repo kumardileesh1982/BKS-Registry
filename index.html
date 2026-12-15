@@ -3,6 +3,7 @@
 <title>BKS SmartCheck</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <style>
 :root{--bg:#fff;--fg:#0f172a;--mut:#64748b;--bd:#cbd5e1;--pri:#0b2a5b;--onpri:#fff;--ok:#16a34a;--bad:#dc2626;--card:#f8fafc;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--fg:#e2e8f0;--mut:#94a3b8;--bd:#334155;--pri:#3b6fd4;--card:#111a2e}}
@@ -32,7 +33,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px
 @media print{html,body{background:#fff!important;color:#000!important}.pw,header,nav,main,footer{display:none!important}#slip{display:block!important;font-size:14pt;color:#000;break-inside:avoid;page-break-inside:avoid;max-height:236mm;overflow:hidden}#slip h1{font-size:20pt;margin:0 0 4mm;border-bottom:2px solid #000;padding-bottom:3mm}#slip .nm{font-size:26pt;font-weight:800;margin:4mm 0}#slip .ap{display:inline-block;border:2px solid #000;padding:1mm 4mm;font-weight:800;margin-bottom:4mm}#slip table{width:100%;font-size:14pt}#slip td{border-bottom:1px solid #999;padding:2mm 1mm;vertical-align:top}#slip td:first-child{width:38%;font-weight:700}#slip .ft{margin-top:6mm;font-size:10pt;text-align:center}#slip.b4{font-size:22pt;max-height:340mm}#slip.b4 .nm{font-size:44pt}#slip.b4 h1{font-size:28pt}#slip.b4 table{font-size:24pt}#slip.b4 td{padding:5mm 2mm}#slip.b4 .ap{font-size:24pt}#slip.b4 .ft{font-size:13pt}}
 
 .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.hide{display:none!important}
-header{align-items:center}th{text-align:left;color:var(--mut);font-weight:600}
+header{align-items:center}#slip .qr{width:44mm;height:44mm;padding:3mm;margin:6mm auto 0;box-sizing:border-box;background:#fff}#slip.b4 .qr{width:80mm;height:80mm;padding:5mm;margin-top:10mm}#slip .qr svg{width:100%;height:100%;display:block}th{text-align:left;color:var(--mut);font-weight:600}
 @media print{#login,#app{display:none!important}}
 </style><style id="pg"></style></head><body>
 <main id="login">
@@ -48,6 +49,7 @@ header{align-items:center}th{text-align:left;color:var(--mut);font-weight:600}
 <nav id="tabs"></nav>
 <main>
 <section id="p-check">
+  <div id="gbar" class="card"></div>
   <div id="prow" style="display:flex;gap:10px;align-items:center;margin:4px 0;flex-wrap:wrap"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="ptick" style="width:28px;height:28px"> Print slip after check-in</label><select id="psize" style="width:auto;flex:1;min-width:200px"><option value="b5">B5 · full details</option><option value="b4">B4 · name, age, mobile, ID</option></select></div>
   <div class="row"><button class="btn pri" id="m-cpr">National ID / CPR</button><button class="btn" id="m-mob">Mobile</button></div>
   <form id="f" class="row"><input id="q" autocomplete="off" placeholder="Type or scan National ID"><button class="btn pri" style="flex:0 0 100px">Find</button></form>
@@ -58,6 +60,7 @@ header{align-items:center}th{text-align:left;color:var(--mut);font-weight:600}
 <section id="p-spot" class="hide">
   <h3 style="color:var(--pri)">Spot registration</h3>
   <div class="g2" id="spotf"></div>
+  <div id="s_grp" class="card" style="font-weight:700">Age group: enter the date of birth</div>
   <label style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="s_paid" style="width:28px;height:28px" checked> Payment received now at this desk</label>
   <div id="spotmsg"></div>
   <button class="go" id="spotgo" style="background:var(--pri);font-size:24px">Register</button>
@@ -117,7 +120,7 @@ function start(){$("login").classList.add("hide");$("app").classList.remove("hid
 $("ptick").onchange=function(){localStorage.setItem("bks_print",this.checked?"1":"0")};
 $("psize").onchange=function(){localStorage.setItem("bks_psize",this.value)};
 function tab(n){["check","spot","dash","admin"].forEach(function(x){$("p-"+x).classList.toggle("hide",x!==n)});[].forEach.call($("tabs").children,function(b){b.classList.toggle("on",b.dataset.t===n)});
-  clearInterval(dashT);if(n==="dash"){dash();dashT=setInterval(dash,5000)}if(n==="admin")adminLoad();if(n==="check")$("q").focus()}
+  clearInterval(dashT);if(n==="dash"){dash();dashT=setInterval(dash,5000)}if(n==="admin")adminLoad();if(n==="check"){$("q").focus();loadGroups()}}
 
 /* search */
 function setMode(m){mode=m;$("m-cpr").classList.toggle("pri",m==="cpr");$("m-mob").classList.toggle("pri",m==="mob");$("q").placeholder=m==="cpr"?"Type or scan National ID":"Mobile number";$("q").inputMode=m==="mob"?"tel":"text";$("q").value="";$("q").focus()}
@@ -129,11 +132,12 @@ function fld(l,v){return'<div><span>'+l+'</span><div>'+(esc(v)||"—")+"</div></
 function render(list){shown=list;$("res").innerHTML=list.map(function(r,i){
   var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(ME.role==="admin"?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span> <button class="btn" data-pay="'+r.id+'" style="padding:8px 14px">Accept payment at '+esc(ME.desk)+"</button>";
   return'<div class="card"><div class="name"><b>'+esc(r.first||r.name)+"</b> <b>"+esc(r.last||"")+"</b></div>"+
-  '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> "+(r.status?'<span class="mut">Excel status: '+esc(r.status)+"</span>":"")+"</div>"+
+  '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> <span class=\"badge\" style=\"background:var(--"+(r.grpOpen?"ok":"bad")+")\">"+(r.group==="Other"?"NO GROUP":esc(r.group).toUpperCase())+(r.grpOpen?" OPEN":" CLOSED")+"</span> "+(r.status?'<span class="mut">Excel status: '+esc(r.status)+"</span>":"")+"</div>"+
   '<div class="g">'+fld("Date of birth",r.dob)+fld("Age",r.ageyrs?r.ageyrs+" years":"")+fld("Age group",r.age)+fld("Gender",r.gender)+fld("School name",r.school)+fld("WhatsApp number",r.whatsapp)+fld("Mobile",r.mobile)+fld("Registration ID",r.regid)+fld("National ID",r.cpr)+fld("Parent name",r.parent)+fld("Country of residence",r.country)+fld("Payment method",r.pay)+"</div>"+
   '<div style="margin:8px 0">Payment: '+pay+"</div>"+
-  (r.att?'<div class="msg warn">ALREADY CHECKED IN '+esc(fmt(r.att.at))+"<br>"+esc(r.att.desk)+" · "+esc(r.att.vol)+'</div><button class="btn" data-p="'+i+'" style="width:100%;margin-top:6px">Reprint slip</button>':r.paid?'<button class="go" data-i="'+i+'">CHECK IN</button>':'<div class="msg warn">NOT ELIGIBLE FOR CHECK IN<br><span style="font-size:16px">Payment not received. Accept payment above to enable check-in.</span></div>')+"</div>"}).join("")}
+  (r.att?'<div class="msg warn">ALREADY CHECKED IN '+esc(fmt(r.att.at))+"<br>"+esc(r.att.desk)+" · "+esc(r.att.vol)+'</div><button class="btn" data-p="'+i+'" style="width:100%;margin-top:6px">Reprint slip</button>':r.paid&&r.grpOpen?'<button class="go" data-i="'+i+'">CHECK IN</button>':'<div class="msg warn">NOT ELIGIBLE FOR CHECK IN<br><span style="font-size:16px">'+(!r.paid?"Payment not received. Accept payment above to enable check-in.":(r.group==="Other"?"No age group set. Ask an admin.":esc(r.group)+" is not open for check-in now."))+"</span></div>")+(ME.role==="admin"&&!r.att?'<button class="btn" data-pn="'+i+'" style="width:100%;margin-top:6px">Print slip without check-in (admin)</button>':"")+"</div>"}).join("")}
 $("res").onclick=async function(e){if(busy)return;var t;
+  if(t=e.target.closest("button[data-pn]")){var pn=shown[+t.dataset.pn];slip(pn,null);return}
   if(t=e.target.closest("button[data-p]")){var pr=shown[+t.dataset.p];slip(pr,pr.att);return}
   if(t=e.target.closest("button[data-pay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.pay,status:"Paid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button[data-unpay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.unpay,status:"Unpaid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
@@ -142,7 +146,13 @@ $("res").onclick=async function(e){if(busy)return;var t;
       if(x.result==="checked_in"){say("ok","✔ "+(r.first||r.name||"")+" "+(r.last||"")+" checked in");render([]);$("q").value="";$("q").focus();if(localStorage.getItem("bks_print")==="1")slip(r,x)}
       else{say("warn","ALREADY CHECKED IN at "+fmt(x.at)+" — "+x.desk+" by "+x.vol);await find(last.q,last.m,true)}}
     catch(x){say("err",x.message)}busy=false}};
-setInterval(function(){if(!busy&&ME&&!$("p-check").classList.contains("hide")&&shown.length&&last.q)find(last.q,last.m,true)},4000);
+var GROUPS=["Group 1","Group 2","Group 3","Group 4","Group 5","Other"],gopen=[];
+async function loadGroups(){try{var g=await api("/api/groups");gopen=g.open;drawGroups()}catch(e){}}
+function drawGroups(){var ae=document.activeElement;if(ae&&ae.tagName==="INPUT"&&$("gbar").contains(ae))return;
+  if(ME&&ME.role==="admin")$("gbar").innerHTML="<b>Open for check-in</b> <span class='mut'>(tick the groups allowed now)</span><div style='display:flex;gap:14px;flex-wrap:wrap;margin-top:8px'>"+GROUPS.map(function(g){return"<label style='display:flex;gap:8px;align-items:center'><input type='checkbox' data-g='"+g+"' "+(gopen.indexOf(g)>=0?"checked":"")+" style='width:26px;height:26px'> "+(g==="Other"?"No group":g)+"</label>"}).join("")+"</div>";
+  else $("gbar").innerHTML="<b>Open for check-in now:</b> "+(gopen.length?gopen.map(function(g){return"<span class='badge' style='background:var(--ok)'>"+(g==="Other"?"No group":g)+"</span>"}).join(" "):"<span class='badge' style='background:var(--bad)'>None. Ask an admin.</span>")}
+$("gbar").onchange=async function(e){var c=e.target.closest("input[data-g]");if(!c)return;var set=[].map.call($("gbar").querySelectorAll("input[data-g]:checked"),function(x){return x.dataset.g});try{await api("/api/groups",{open:set});gopen=set;if(last.q)find(last.q,last.m,true)}catch(x){say("err",x.message);loadGroups()}};
+setInterval(function(){if(!busy&&ME&&!$("p-check").classList.contains("hide")){loadGroups();if(shown.length&&last.q)find(last.q,last.m,true)}},4000);
 
 /* scanner */
 $("scanbtn").onclick=function(){
@@ -153,18 +163,25 @@ $("scanbtn").onclick=function(){
    .catch(function(){scanner=null;$("scanbtn").textContent="Scan QR code";say("err","Camera unavailable. Camera needs HTTPS and permission. Type the National ID instead.")})};
 
 /* slip printing */
-function slip(r,a){var b4=localStorage.getItem("bks_psize")==="b4";
+async function slip(r,a){var b4=localStorage.getItem("bks_psize")==="b4";
   $("pg").textContent=b4?"@page{size:250mm 353mm;margin:6mm}":"@page{size:176mm 250mm;margin:6mm}";$("slip").className=b4?"b4":"";
-  var rows=b4?[["Age group",r.age],["Age",r.ageyrs?r.ageyrs+" years":""],["Mobile",r.mobile],["Registration ID",r.regid],["CPR",r.cpr],["Status","CHECKED IN"]]
-   :[["Registration ID",r.regid],["Date of birth",r.dob],["Age",r.ageyrs?r.ageyrs+" years":""],["Age group",r.age],["Gender",r.gender],["School",r.school],["WhatsApp",r.whatsapp],["Mobile",r.mobile],["National ID",r.cpr],["Parent",r.parent],["Country",r.country],["Payment",r.paid?"Paid · "+(r.payDesk||""):"Unpaid"],["Checked in",fmt(a.at)],["Desk",a.desk],["Volunteer",a.vol]];
-  $("slip").innerHTML='<h1>BKS · Registration slip</h1><div class="nm">'+esc(r.first||r.name)+" "+esc(r.last||"")+'</div><div class="ap">PAID · CHECKED IN</div><table>'+rows.map(function(x){return"<tr><td>"+x[0]+"</td><td>"+(esc(x[1])||"—")+"</td></tr>"}).join("")+'</table><div class="ft">© 2026 BKS IT. All rights reserved.</div>';
+  var nm=((r.first||r.name||"")+" "+(r.last||"")).trim();
+  var rows=b4?[["Age group",r.age],["Age",r.ageyrs?r.ageyrs+" years":""],["Mobile",r.mobile],["Registration ID",r.regid],["CPR",r.cpr],["Status",a?"CHECKED IN":"NOT CHECKED IN"]]
+   :[["Registration ID",r.regid],["CPR",r.cpr],["Parent name",r.parent],["Mobile",r.mobile]];
+  var cpr=null;try{cpr=(await api("/api/qr?id="+r.id)).cpr}catch(e){}
+  var qr="";if(cpr&&window.qrcode){try{var qq=qrcode(0,"M");qq.addData(String(cpr));qq.make();qr='<div class="qr">'+qq.createSvgTag(6,0)+"</div>"}catch(e){}}
+  if(!qr)say("warn",cpr?"QR code could not be created (library not loaded). Slip printed without QR.":"No QR for this person. Import the Excel file again to enable QR codes.");
+  $("slip").innerHTML='<h1>BKS · Registration slip</h1><div class="nm">'+esc(nm)+"</div>"+(a?'<div class="ap">CHECKED IN</div>':"")+"<table>"+rows.map(function(x){return"<tr><td>"+x[0]+"</td><td>"+(esc(x[1])||"—")+"</td></tr>"}).join("")+"</table>"+qr+'<div class="ft">© 2026 BKS IT. All rights reserved.</div>';
   setTimeout(function(){window.print()},50)}
 
 /* spot registration */
-var SF=[["first","First name *"],["last","Last name *"],["nid","National ID / CPR *"],["mobile","Mobile *"],["whatsapp","WhatsApp number"],["dob","Date of birth","date"],["gender","Gender","select:Male,Female"],["school","School name"],["age","Age group"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method","select:Cash,Card,BenefitPay,Other"]];
+var SF=[["first","First name *"],["last","Last name *"],["nid","National ID / CPR *"],["mobile","Mobile *"],["whatsapp","WhatsApp number"],["dob","Date of birth *","date"],["gender","Gender","select:Male,Female"],["school","School name"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method","select:Cash,Card,BenefitPay,Other"]];
 $("spotf").innerHTML=SF.map(function(f){var s=f[2]&&f[2].indexOf("select:")===0;return"<div><span class='mut'>"+f[1]+"</span>"+(s?"<select id='s_"+f[0]+"'><option value=''>—</option>"+f[2].slice(7).split(",").map(function(o){return"<option>"+o+"</option>"}).join("")+"</select>":"<input id='s_"+f[0]+"' type='"+(f[2]||"text")+"' autocomplete='off'>")+"</div>"}).join("");
+function grpOf(dob){var m=String(dob||"").match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return null;var a=2026-(+m[1]);if(12<+m[2]||(12===+m[2]&&10<+m[3]))a--;var g=a>=3&&a<=5?1:a>=6&&a<=8?2:a>=9&&a<=11?3:a>=12&&a<=14?4:a>=15&&a<=17?5:0;return{age:a,g:g}}
+function showGrp(){var x=grpOf($("s_dob").value);$("s_grp").innerHTML=!x?"Age group: enter the date of birth":x.g?'Age <span style="color:var(--ok)">'+x.age+'</span> on 10 Dec 2026 → <span style="color:var(--ok)">Group '+x.g+"</span>":'<span style="color:var(--bad)">Age '+x.age+" on 10 Dec 2026 is outside all groups (3 to 17 years)</span>"}
+$("s_dob").oninput=showGrp;$("s_dob").onchange=showGrp;
 async function spot(force){var b={force:force,paidNow:$("s_paid").checked};SF.forEach(function(f){b[f[0]]=$("s_"+f[0]).value.trim()});$("spotmsg").innerHTML="";
-  try{var r=await api("/api/spot",b);SF.forEach(function(f){$("s_"+f[0]).value=""});tab("check");say("ok","Spot registration created: "+r.result.regid);render([r.result]);last={q:"",m:"cpr"}}
+  try{var r=await api("/api/spot",b);SF.forEach(function(f){$("s_"+f[0]).value=""});showGrp();tab("check");say("ok","Spot registration created: "+r.result.regid);render([r.result]);last={q:"",m:"cpr"}}
   catch(e){if(e.data&&e.data.duplicate)$("spotmsg").innerHTML='<div class="msg warn">'+esc(e.message)+'<br><button class="btn" id="sforce" style="color:#fff;border-color:#fff;margin-top:8px">Register anyway</button></div>';else $("spotmsg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>";
     var fb=$("sforce");if(fb)fb.onclick=function(){spot(true)}}}
 $("spotgo").onclick=function(){spot(false)};
