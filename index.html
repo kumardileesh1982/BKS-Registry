@@ -64,12 +64,13 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
   <div class="g2" id="spotf"></div>
   <div class="card"><span class="mut">Age group (filled automatically from the date of birth, as on 10 Dec 2026)</span><input id="s_agegrp" readonly placeholder="Enter date of birth" style="font-size:30px;font-weight:800;text-align:center;margin-top:6px"><div id="s_grp" style="font-weight:700;margin-top:6px"></div></div>
   <label style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="s_paid" style="width:28px;height:28px" checked> Payment received now at this desk</label>
+  <label style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="s_mail" style="width:28px;height:28px" checked> Send confirmation email (needs an email address above)</label>
   <div id="spotmsg"></div>
   <button class="go" id="spotgo" style="background:var(--pri);font-size:24px">Register</button>
 </section>
 <section id="p-dash" class="hide">
   <div class="stat" id="stat"></div>
-  <h3>By age group</h3><div id="age"></div>
+  <h3>By age group (paid · checked in · registered)</h3><div id="age"></div>
   <h3>Check-ins by desk</h3><div id="bydesk"></div>
   <h3>Payments accepted by desk</h3><div id="paydesk"></div>
   <h3>Seats issued (maximum 999 per group)</h3><div id="seats"></div>
@@ -100,13 +101,32 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
     <div class="row"><select id="sl_g"><option value="all">All groups</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select><select id="sl_s"><option value="b5">B5</option><option value="b4">B4</option></select><button class="btn pri" id="sl_go">Download slips PDF</button></div>
     <h4 style="margin:14px 0 4px;color:var(--pri)">Drawing-sheet stickers (QR + barcode + code)</h4><div class="mut" id="fc_sum"></div>
     <div class="row adminonly"><input id="fc_n" type="number" placeholder="How many codes?" min="1" max="5000"><button class="btn" id="fc_gen">Generate codes</button></div>
-    <div class="row"><input id="fc_cols" type="number" value="4" title="Columns"><input id="fc_rows" type="number" value="10" title="Rows"><input id="fc_w" type="number" step="0.1" value="52.5" title="Label width mm"><input id="fc_h" type="number" step="0.1" value="29.7" title="Label height mm"></div>
-    <p class="mut">Columns, rows, label width and height (mm) of your A4 sticker sheet.</p>
+    <p class="mut" id="st_note"></p>
     <label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" id="fc_g" style="width:28px;height:28px"> Draw label outlines (test on plain paper)</label>
     <div class="row"><button class="btn pri" id="fc_new">Print new stickers (A4 PDF)</button><button class="btn" id="fc_all">Reprint all unused</button></div><div id="fc_msg" class="mut"></div>
     <h4 style="margin:14px 0 4px;color:var(--pri)">Confirmation emails</h4><div class="mut" id="em_sum"></div>
     <div class="row"><button class="btn" id="em_all">Queue emails for all paid</button><button class="btn" id="em_retry">Retry failed</button></div>
     <div class="row adminonly"><input id="em_to" type="email" placeholder="Send a test email to..."><button class="btn" id="em_test" style="flex:0 0 100px">Test</button></div><div id="em_msg" class="mut"></div></div>
+  <div class="card adminonly"><b>Content and layout settings</b>
+    <h4 style="margin:10px 0 4px;color:var(--pri)">Slip (printed and bulk PDF)</h4>
+    <input id="sp_title" placeholder="Slip title"><input id="sp_footer" placeholder="Footer text" style="margin-top:6px">
+    <div id="sp_fields" style="margin-top:6px"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="sp_qr" style="width:24px;height:24px"> Show the CPR QR code</label>
+    <button class="btn pri" id="sp_save">Save slip settings</button>
+    <h4 style="margin:14px 0 4px;color:var(--pri)">Drawing-sheet sticker</h4>
+    <div class="row"><input id="st_cols" type="number" title="Columns" placeholder="Cols"><input id="st_rows" type="number" title="Rows" placeholder="Rows"><input id="st_w" type="number" step="0.1" title="Label width mm" placeholder="Width mm"><input id="st_h" type="number" step="0.1" title="Label height mm" placeholder="Height mm"></div>
+    <div class="row"><input id="st_gx" type="number" step="0.1" title="Gap between columns mm" placeholder="Column gap mm"><input id="st_gy" type="number" step="0.1" title="Gap between rows mm" placeholder="Row gap mm"></div>
+    <input id="st_title" placeholder="Text line on every sticker (optional)" style="margin-top:6px">
+    <div class="mut" id="st_per" style="margin:6px 0"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_qr" style="width:24px;height:24px"> QR code</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_bc" style="width:24px;height:24px"> Barcode</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_tx" style="width:24px;height:24px"> Printed code text</label>
+    <button class="btn pri" id="st_save">Save sticker settings</button>
+    <h4 style="margin:14px 0 4px;color:var(--pri)">Confirmation email text</h4>
+    <input id="em_sub" placeholder="Subject"><textarea id="em_body" rows="11" style="width:100%;margin-top:6px;font:inherit;padding:10px;border:1px solid #bbb;border-radius:10px"></textarea>
+    <p class="mut">Placeholders: {name} {regid} {group} {method} {school} {parent} {extra}. Use the Test button above to see the result.</p>
+    <div class="row"><button class="btn pri" id="em_save">Save email text</button><button class="btn" id="em_reset">Reset to default</button></div>
+    <div id="set_msg" class="mut"></div></div>
   <div class="card adminonly"><b>6. Clear data and start new</b>
     <p class="mut">Removes data for a fresh start. Users and desks are kept. This cannot be undone. Type CLEAR first.</p>
     <input id="clr" placeholder="Type CLEAR" autocomplete="off">
@@ -120,7 +140,7 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
 
 <script>(function(){
 var $=function(i){return document.getElementById(i)};
-var ME=null,mode="cpr",shown=[],last={q:"",m:"cpr"},scanner=null,busy=false,dashT=null;
+var SET=null,SLIPF=[["group","Age group"],["age","Age"],["regid","Registration ID"],["cpr","CPR"],["parent","Parent name"],["mobile","Mobile"],["school","School"],["status","Status"]],SLIPDEF={title:"BKS · Registration slip",footer:"© 2026 BKS IT. All rights reserved.",qr:true,fields:{group:true,regid:true,cpr:true,parent:true,mobile:true}},ME=null,mode="cpr",shown=[],last={q:"",m:"cpr"},scanner=null,busy=false,dashT=null;
 function STAFF(){return!!ME&&(ME.role==="admin"||ME.role==="manager")}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function fmt(t){return t?new Date(t).toLocaleString():""}
@@ -136,7 +156,8 @@ $("lf").onsubmit=function(e){e.preventDefault();login()};
 $("out").onclick=async function(){await api("/api/logout",{}).catch(function(){});showLogin()};
 
 /* tabs */
-function start(){$("login").classList.add("hide");$("app").classList.remove("hide");$("who").textContent=ME.name+" · "+ME.desk+" · "+ME.role;$("m-name").style.display=ME.role==="admin"?"":"none";[].forEach.call(document.querySelectorAll(".adminonly"),function(e){e.style.display=ME.role==="admin"?"":"none"});if(ME.role==="manager")$("u_role").innerHTML='<option value="volunteer">Volunteer</option>';
+function start(){loadSettings();start2()}
+function start2(){$("login").classList.add("hide");$("app").classList.remove("hide");$("who").textContent=ME.name+" · "+ME.desk+" · "+ME.role;$("m-name").style.display=ME.role==="admin"?"":"none";[].forEach.call(document.querySelectorAll(".adminonly"),function(e){e.style.display=ME.role==="admin"?"":"none"});if(ME.role==="manager")$("u_role").innerHTML='<option value="volunteer">Volunteer</option>';
   var T=[["check","Check-in"],["spot","Spot registration"]];if(STAFF()){T.push(["prize","Prize lookup"]);T.push(["dash","Dashboard"]);T.push(["admin","Admin"])}
   $("tabs").innerHTML="";T.forEach(function(t){var b=document.createElement("button");b.textContent=t[1];b.dataset.t=t[0];b.onclick=function(){tab(t[0])};$("tabs").appendChild(b)});
   $("ptick").checked=localStorage.getItem("bks_print")==="1";$("psize").value=localStorage.getItem("bks_psize")==="b4"?"b4":"b5";
@@ -156,7 +177,7 @@ async function find(v,m,quiet){last={q:v,m:m};if(!quiet)say("","");
 $("f").onsubmit=function(e){e.preventDefault();find($("q").value,mode)};
 function fld(l,v){return'<div><span>'+l+'</span><div>'+(esc(v)||"—")+"</div></div>"}
 function render(list){shown=list;$("res").innerHTML=list.map(function(r,i){
-  var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payMethod?" · "+esc(r.payMethod):"")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(STAFF()?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span> <span class="mut">Accept payment at '+esc(ME.desk)+':</span> '+["Cash","Benefit Pay","Paid early"].map(function(m){return'<button class="btn" data-pay="'+r.id+'" data-method="'+m+'" style="padding:8px 14px;margin:2px">'+m+"</button>"}).join(" ");
+  var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payMethod?" · "+esc(r.payMethod):"")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(STAFF()?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span><br>'+(r.hasEmail?'<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" class="sm" checked style="width:24px;height:24px"> Send confirmation email</label>':'<div class="mut">No email address on file, so no confirmation email will be sent.</div>')+'<span class="mut">Accept payment at '+esc(ME.desk)+':</span> '+["Cash","Benefit Pay","Paid early"].map(function(m){return'<button class="btn" data-pay="'+r.id+'" data-method="'+m+'" style="padding:8px 14px;margin:2px">'+m+"</button>"}).join(" ");
   var gb=r.group==="Other"?'<span class="badge" style="background:var(--bad)">NO GROUP</span>':'<span class="badge" style="background:var(--'+(r.grpOpen?"ok":"bad")+')">GROUP '+esc(r.group)+(r.grpOpen?" · ALLOWED":" · NOT ALLOWED HERE")+"</span>";
   var act;
   var em=STAFF()&&r.paid?'<div class="mut" style="margin:6px 0">Confirmation email: <b>'+(r.hasEmail?(r.emailStatus||"not queued"):"no email address")+"</b> "+(r.hasEmail?'<button class="btn" data-rs="'+r.id+'" style="padding:4px 10px;font-size:14px">Send / resend</button>':"")+"</div>":"";
@@ -168,7 +189,7 @@ function render(list){shown=list;$("res").innerHTML=list.map(function(r,i){
   if(STAFF()&&r.att&&r.sticker)act+='<button class="btn" data-vs="'+r.id+'" style="width:100%;margin-top:6px">Void sticker (replace it)</button>';
   if(ME.role==="admin")act+='<button class="btn" data-edit="'+i+'" style="width:100%;margin-top:6px">Edit record (admin)</button>';
   return'<div class="card"><div class="name"><b>'+esc(r.first||r.name)+"</b> <b>"+esc(r.last||"")+"</b></div>"+
-  '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> "+gb+" "+(r.status?'<span class="mut">Excel status: '+esc(r.status)+"</span>":"")+"</div>"+
+  '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> "+gb+" "+"</div>"+
   '<div class="g">'+fld("Date of birth",r.dob)+fld("Age",r.ageyrs?r.ageyrs+" years":"")+fld("Age group",r.age)+fld("Gender",r.gender)+fld("School name",r.school)+fld("WhatsApp number",r.whatsapp)+fld("Mobile",r.mobile)+fld("Registration ID",r.regid)+fld("National ID",r.cpr)+fld("Parent name",r.parent)+fld("Country of residence",r.country)+fld("Payment method",r.pay)+"</div>"+
   '<div style="margin:8px 0">Payment: '+pay+"</div>"+em+act+"</div>"}).join("")}
 /* check-in confirmation window */
@@ -198,7 +219,7 @@ $("res").onclick=async function(e){if(busy)return;var t;
   if(t=e.target.closest("button[data-edit]")){editForm(shown[+t.dataset.edit]);return}
   if(t=e.target.closest("button[data-pn]")){var pn=shown[+t.dataset.pn];slip(pn,null);return}
   if(t=e.target.closest("button[data-p]")){var pr=shown[+t.dataset.p];slip(pr,pr.att);return}
-  if(t=e.target.closest("button[data-pay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.pay,status:"Paid",method:t.dataset.method});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
+  if(t=e.target.closest("button[data-pay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.pay,status:"Paid",method:t.dataset.method,sendEmail:!!(t.parentNode.querySelector("input.sm")&&t.parentNode.querySelector("input.sm").checked)});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button[data-unpay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.unpay,status:"Unpaid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button.go")){var r=shown[+t.dataset.i];busy=true;
     try{var x=await api("/api/checkin",{id:r.id});
@@ -242,7 +263,7 @@ $("pz_scan").onclick=function(){scanTo("reader4",function(t){$("pz_in").value=t;
 async function extrasLoad(){try{var f=await api("/api/fcodes/summary"),m=await api("/api/email/summary");
   $("fc_sum").innerHTML="Codes: <b>"+f.total+"</b> · printed "+f.printed+" · linked "+f.linked+" · free "+f.available+" (not yet printed "+f.unprinted+") · voided "+f.voided;
   $("em_sum").innerHTML=(m.configured?"Sending from <b>"+esc(m.from)+"</b>":'<span style="color:var(--bad)">Email is not set up on the server (GMAIL_USER / GMAIL_APP_PASSWORD).</span>')+"<br>Sent <b>"+m.sent+"</b> · waiting to send "+m.pending+" · failed "+m.failed+" · paid with email but not queued "+m.waiting}catch(e){}}
-function sheetUrl(w){return"/api/fcodes/sheet.pdf?which="+w+"&cols="+$("fc_cols").value+"&rows="+$("fc_rows").value+"&w="+$("fc_w").value+"&h="+$("fc_h").value+($("fc_g").checked?"&guides=1":"")}
+function sheetUrl(w){return"/api/fcodes/sheet.pdf?which="+w+($("fc_g").checked?"&guides=1":"")}
 $("sl_go").onclick=function(){window.open("/api/slips.pdf?group="+$("sl_g").value+"&size="+$("sl_s").value)};
 $("fc_gen").onclick=async function(){try{var x=await api("/api/fcodes/generate",{count:+$("fc_n").value});$("fc_msg").textContent=x.made+" codes generated.";extrasLoad()}catch(e){$("fc_msg").textContent=e.message}};
 $("fc_new").onclick=function(){window.open(sheetUrl("new"))};$("fc_all").onclick=function(){window.open(sheetUrl("all"))};
@@ -250,20 +271,38 @@ $("em_all").onclick=async function(){if(!confirm("Queue a confirmation email for
 $("em_retry").onclick=async function(){try{var x=await api("/api/email/retry-failed",{});$("em_msg").textContent=x.queued+" failed emails queued again.";extrasLoad()}catch(e){$("em_msg").textContent=e.message}};
 $("em_test").onclick=async function(){try{await api("/api/email/test",{to:$("em_to").value});$("em_msg").textContent="Test email sent."}catch(e){$("em_msg").textContent=e.message}};
 
+
+/* settings (slip, sticker, email text) */
+async function loadSettings(){try{SET=await api("/api/settings");fillSettings()}catch(e){}}
+function perSheet(){var c=+$("st_cols").value||0,r=+$("st_rows").value||0;$("st_per").textContent=c&&r?"= "+(c*r)+" stickers per A4 sheet":""}
+function fillSettings(){if(!SET||!$("sp_title"))return;var p=SET.slip,k=SET.sticker;
+  $("sp_title").value=p.title;$("sp_footer").value=p.footer;$("sp_qr").checked=!!p.qr;
+  $("sp_fields").innerHTML=SLIPF.map(function(f){return'<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-sf="'+f[0]+'" style="width:24px;height:24px"'+(p.fields[f[0]]?" checked":"")+"> "+f[1]+"</label>"}).join("");
+  $("st_cols").value=k.cols;$("st_rows").value=k.rows;$("st_w").value=k.w;$("st_h").value=k.h;$("st_gx").value=k.gx;$("st_gy").value=k.gy;$("st_title").value=k.title;
+  $("st_qr").checked=!!k.qr;$("st_bc").checked=!!k.barcode;$("st_tx").checked=!!k.text;perSheet();
+  $("st_note").textContent="Layout: "+k.cols+" × "+k.rows+" = "+(k.cols*k.rows)+" stickers per A4 sheet, "+k.w+" × "+k.h+" mm (change it in Content and layout settings below).";
+  if(SET.email){$("em_sub").value=SET.email.subject;$("em_body").value=SET.email.body}}
+async function saveSet(g,v,reset){try{SET[g]=await api("/api/settings",reset?{group:g,reset:true}:{group:g,value:v});fillSettings();$("set_msg").textContent="Saved."}catch(e){$("set_msg").textContent=e.message}}
+["st_cols","st_rows"].forEach(function(i){$(i).oninput=perSheet});
+$("sp_save").onclick=function(){var f={};document.querySelectorAll("#sp_fields input").forEach(function(c){f[c.dataset.sf]=c.checked});saveSet("slip",{title:$("sp_title").value,footer:$("sp_footer").value,qr:$("sp_qr").checked,fields:f})};
+$("st_save").onclick=function(){saveSet("sticker",{cols:$("st_cols").value,rows:$("st_rows").value,w:$("st_w").value,h:$("st_h").value,gx:$("st_gx").value,gy:$("st_gy").value,title:$("st_title").value,qr:$("st_qr").checked,barcode:$("st_bc").checked,text:$("st_tx").checked})};
+$("em_save").onclick=function(){saveSet("email",{subject:$("em_sub").value,body:$("em_body").value})};
+$("em_reset").onclick=function(){if(confirm("Reset the email text to the default?"))saveSet("email",null,true)};
+
 /* slip printing */
 async function slip(r,a){var b4=localStorage.getItem("bks_psize")==="b4";
   $("pg").textContent=b4?"@page{size:250mm 353mm;margin:6mm}":"@page{size:176mm 250mm;margin:6mm}";$("slip").className=b4?"b4":"";
   var nm=nameOf(r),grp="Group "+(r.age||(a&&(a.grp||a.group))||"—"),seat=a&&a.seat?pad(a.seat):"—";
-  var rows=b4?[["Age group",grp],["Age",r.ageyrs?r.ageyrs+" years":""],["Mobile",r.mobile],["Registration ID",r.regid],["CPR",r.cpr],["Status",a?"CHECKED IN":"NOT CHECKED IN"]]
-   :[["Age group",grp],["Registration ID",r.regid],["CPR",r.cpr],["Parent name",r.parent],["Mobile",r.mobile]];
+  var SS=(SET&&SET.slip)||SLIPDEF,VAL={group:grp,age:r.ageyrs?r.ageyrs+" years":"",regid:r.regid,cpr:r.cpr,parent:r.parent,mobile:r.mobile,school:r.school,status:a?"CHECKED IN":"NOT CHECKED IN"};
+  var rows=SLIPF.filter(function(f){return SS.fields[f[0]]}).map(function(f){return[f[1],VAL[f[0]]]});
   var cpr=null;try{cpr=(await api("/api/qr?id="+r.id)).cpr}catch(e){}
-  var qr="";if(cpr&&window.qrcode){try{var qq=qrcode(0,"M");qq.addData(String(cpr));qq.make();qr='<div class="qr">'+qq.createSvgTag(6,0)+"</div>"}catch(e){}}
-  if(!qr)say("warn",cpr?"QR code could not be created (library not loaded). Slip printed without QR.":"No QR for this person. Import the Excel file again to enable QR codes.");
-  $("slip").innerHTML='<h1>BKS · Registration slip</h1><div class="nm">'+esc(nm)+"</div>"+(a?'<div class="ap">CHECKED IN</div>':"")+'<div class="seat">SEAT '+seat+"</div><table>"+rows.map(function(x){return"<tr><td>"+x[0]+"</td><td>"+(esc(x[1])||"—")+"</td></tr>"}).join("")+"</table>"+qr+'<div class="ft">© 2026 BKS IT. All rights reserved.</div>';
+  var qr="";if(cpr&&SS.qr&&window.qrcode){try{var qq=qrcode(0,"M");qq.addData(String(cpr));qq.make();qr='<div class="qr">'+qq.createSvgTag(6,0)+"</div>"}catch(e){}}
+  if(!qr&&SS.qr)say("warn",cpr?"QR code could not be created (library not loaded). Slip printed without QR.":"No QR for this person. Import the Excel file again to enable QR codes.");
+  $("slip").innerHTML='<h1>'+esc(SS.title)+'</h1><div class="nm">'+esc(nm)+"</div>"+(a?'<div class="ap">CHECKED IN</div>':"")+'<div class="seat">SEAT '+seat+"</div><table>"+rows.map(function(x){return"<tr><td>"+x[0]+"</td><td>"+(esc(x[1])||"—")+"</td></tr>"}).join("")+"</table>"+qr+'<div class="ft">'+esc(SS.footer)+'</div>';
   setTimeout(function(){window.print()},50)}
 
 /* spot registration */
-var SF=[["first","First name *"],["last","Last name *"],["nid","National ID / CPR *"],["mobile","Mobile *"],["whatsapp","WhatsApp number"],["dob","Date of birth *","date"],["gender","Gender *","select:Male,Female"],["school","School name"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method","select:Cash,Benefit Pay,Paid early"]];
+var SF=[["first","First name *"],["last","Last name *"],["nid","National ID / CPR *"],["mobile","Mobile *"],["whatsapp","WhatsApp number"],["dob","Date of birth *","date"],["gender","Gender *","select:Male,Female"],["school","School name"],["parent","Parent name"],["country","Country of residence"],["email","Email address","email"],["pay","Payment method","select:Cash,Benefit Pay,Paid early"]];
 $("spotf").innerHTML=SF.map(function(f){var s=f[2]&&f[2].indexOf("select:")===0;return"<div><span class='mut'>"+f[1]+"</span>"+(s?"<select id='s_"+f[0]+"'><option value=''>—</option>"+f[2].slice(7).split(",").map(function(o){return"<option>"+o+"</option>"}).join("")+"</select>":"<input id='s_"+f[0]+"' type='"+(f[2]||"text")+"' autocomplete='off'>")+"</div>"}).join("");
 function grpOf(dob){var m=String(dob||"").match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return null;var a=2026-(+m[1]);if(12<+m[2]||(12===+m[2]&&10<+m[3]))a--;var g=a>=3&&a<=5?1:a>=6&&a<=8?2:a>=9&&a<=11?3:a>=12&&a<=14?4:a>=15&&a<=17?5:0;return{age:a,g:g}}
 function showGrp(){var x=grpOf($("s_dob").value);$("s_agegrp").value=x&&x.g?x.g:"";
@@ -271,7 +310,7 @@ function showGrp(){var x=grpOf($("s_dob").value);$("s_agegrp").value=x&&x.g?x.g:
   $("spotgo").disabled=!(x&&x.g)}
 function fileGrp(o){var m=/^\s*(?:group\s*)?([1-5])\s*(?:\(.*\))?$/i.exec(String(o.age||""));if(m)return m[1];var d=String(o.dob||""),y,mo,da,x;if(x=d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)){y=+x[1];mo=+x[2];da=+x[3]}else if(x=d.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/)){da=+x[1];mo=+x[2];y=+x[3]}else return"";var a=2026-y;if(12<mo||(12===mo&&10<da))a--;return a>=3&&a<=5?"1":a>=6&&a<=8?"2":a>=9&&a<=11?"3":a>=12&&a<=14?"4":a>=15&&a<=17?"5":""}
 $("s_dob").oninput=showGrp;$("s_dob").onchange=showGrp;showGrp();
-async function spot(force){var b={force:force,paidNow:$("s_paid").checked};SF.forEach(function(f){b[f[0]]=$("s_"+f[0]).value.trim()});$("spotmsg").innerHTML="";
+async function spot(force){var b={force:force,paidNow:$("s_paid").checked,sendEmail:$("s_mail").checked};SF.forEach(function(f){b[f[0]]=$("s_"+f[0]).value.trim()});$("spotmsg").innerHTML="";
   try{var r=await api("/api/spot",b);SF.forEach(function(f){$("s_"+f[0]).value=""});showGrp();tab("check");say("ok","Spot registration created: "+r.result.regid);render([r.result]);last={q:"",m:"cpr"}}
   catch(e){if(e.data&&e.data.duplicate)$("spotmsg").innerHTML='<div class="msg warn">'+esc(e.message)+'<br><button class="btn" id="sforce" style="color:#fff;border-color:#fff;margin-top:8px">Register anyway</button></div>';else $("spotmsg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>";
     var fb=$("sforce");if(fb)fb.onclick=function(){spot(true)}}}
@@ -280,7 +319,7 @@ $("spotgo").onclick=function(){spot(false)};
 /* dashboard */
 async function dash(){try{var s=await api("/api/stats");
   $("stat").innerHTML=[["Registrations",s.total],["Paid (Approved)",s.paid],["Not paid",s.total-s.paid],["Checked in",s.checkedIn],["Awaiting check-in",Math.max(s.paid-s.checkedIn,0)],["Attendance of paid",(s.paid?Math.round(s.checkedIn/s.paid*1000)/10:0)+"%"],["Spot registrations",s.spot]].map(function(x){return"<div>"+x[0]+"<b>"+x[1]+"</b></div>"}).join("");
-  $("age").innerHTML=Object.keys(s.byAge).map(function(k){return"<div>"+(/^[1-5]$/.test(k)?"Group "+k:esc(k))+": "+s.byAge[k].in+" / "+s.byAge[k].total+"</div>"}).join("")||'<span class="mut">No data</span>';
+  $("age").innerHTML=Object.keys(s.byAge).map(function(k){return"<div>"+(/^[1-5]$/.test(k)?"Group "+k:esc(k))+": paid "+s.byAge[k].paid+" · checked in "+s.byAge[k].in+" · registered "+s.byAge[k].total+"</div>"}).join("")||'<span class="mut">No data</span>';
   $("seats").innerHTML=[1,2,3,4,5].map(function(g){var n=(s.seats||{})[g]||0;return"<div>Group "+g+": "+n+" / 999"+(n>=999?" <b style='color:var(--bad)'>FULL</b>":"")+"</div>"}).join("");
   $("bydesk").innerHTML=Object.keys(s.byDesk).map(function(k){return"<div>"+esc(k)+": "+s.byDesk[k]+"</div>"}).join("")||'<span class="mut">None yet</span>';
   $("paydesk").innerHTML=Object.keys(s.payDesk).map(function(k){return"<div>"+esc(k)+": "+s.payDesk[k]+" payments</div>"}).join("")||'<span class="mut">None yet</span>';
@@ -295,8 +334,8 @@ $("file").onchange=function(){var f=this.files[0];if(!f)return;if(!window.XLSX){
     var hi=rows.findIndex(function(r){return r.some(function(c){return/national\s*id|cpr/i.test(c)})});if(hi<0)hi=0;var m=mapH(rows[hi].map(String)),vals=Object.keys(m).map(function(k){return m[k]});
     var out=[];rows.slice(hi+1).forEach(function(r){if(!r.some(function(c){return String(c).trim()}))return;var o={};Object.keys(m).forEach(function(c){o[m[c]]=String(r[c]||"").trim()});out.push(o)});
     var ap=out.filter(function(o){return/^\s*approved\s*$/i.test(o.status||"")}).length,miss=out.filter(function(o){return!o.nid}).length,nog=out.filter(function(o){return!fileGrp(o)}).length;
-    var bad=vals.indexOf("nid")<0?"No National ID column found.":vals.indexOf("status")<0?"No Status column found. It is needed to know who has paid.":"";
-    $("imp").innerHTML="<p>Found <b>"+out.length+"</b> rows. Approved (paid): <b>"+ap+"</b>. Approval (not paid): <b>"+(out.length-ap)+"</b>. Missing National ID: <b>"+miss+'</b>. Without a valid age group (1 to 5): <b>'+nog+'</b>.</p><p class="mut">Matched columns: '+esc(Object.keys(m).map(function(c){return rows[hi][c]+" → "+m[c]}).join("; "))+"</p>"+(bad?'<div class="msg err">'+bad+"</div>":'<button class="btn pri" id="doimp">Import into the shared database</button>');
+    var bad=vals.indexOf("nid")<0?"No National ID column found.":"";
+    $("imp").innerHTML="<p>Found <b>"+out.length+"</b> rows. Missing National ID: <b>"+miss+'</b>. Without a valid age group (1 to 5): <b>'+nog+'</b>.</p><p class="mut">Matched columns: '+esc(Object.keys(m).map(function(c){return rows[hi][c]+" → "+m[c]}).join("; "))+"</p>"+(bad?'<div class="msg err">'+bad+"</div>":'<button class="btn pri" id="doimp">Import into the shared database</button>');
     var b=$("doimp");if(b)b.onclick=async function(){b.disabled=true;try{var r=await api("/api/import",{rows:out});$("imp").innerHTML='<div class="msg ok">New: '+r.inserted+" · Updated: "+r.updated+" · Skipped (no ID): "+r.skipped+"</div>"}catch(e){$("imp").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}}};
   rd.readAsArrayBuffer(f)};
 

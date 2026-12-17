@@ -11,6 +11,35 @@ module.exports = function (c) {
   const GL = { 1: 'Group 1 (3-5 years)', 2: 'Group 2 (6-8 years)', 3: 'Group 3 (9-11 years)', 4: 'Group 4 (12-14 years)', 5: 'Group 5 (15-17 years)' };
   const png = o => bwipjs.toBuffer(o);
 
+  // ---------------- editable settings (slip, sticker, e-mail text) ----------------
+  db.exec('create table if not exists kv(k text primary key, v text)');
+  const SLIP_FIELDS = [['group', 'Age group', r => 'Group ' + (r.a_grp || r.age || '')], ['age', 'Age', r => (r.ageyrs ? r.ageyrs + ' years' : '')], ['regid', 'Registration ID', r => r.regid],
+    ['cpr', 'CPR', r => (r.nid_last4 ? '*****' + r.nid_last4 : '')], ['parent', 'Parent name', r => r.parent], ['mobile', 'Mobile', r => r.mobile], ['school', 'School', r => r.school], ['status', 'Status', () => 'CHECKED IN']];
+  const DEF_BODY = "Dear Parent/Participant,\n\nYour registration for BKS ILLUSTRA Art Competition 2026 is confirmed and your payment has been received.\n\nParticipant: {name}\nRegistration ID: {regid}\nAge group: {group}\nPayment: Paid ({method})\n\nPlease bring the participant's CPR (or passport) and this registration ID to the registration desk on the day.\n\nRegards,\nArt Competition Committee\nBKS Chithrakala Club";
+  const DEF = {
+    slip: { title: 'BKS · Registration slip', footer: '© 2026 BKS IT. All rights reserved.', qr: true, fields: { group: true, age: false, regid: true, cpr: true, parent: true, mobile: true, school: false, status: false } },
+    sticker: { cols: 4, rows: 10, w: 52.5, h: 29.7, gx: 0, gy: 0, title: '', qr: true, barcode: true, text: true },
+    email: { subject: 'BKS ILLUSTRA 2026 - Registration confirmed ({regid})', body: DEF_BODY } };
+  const getSet = g => {
+    let v = {}; try { const row = db.prepare('select v from kv where k=?').get(g); if (row) v = JSON.parse(row.v); } catch (e) { v = {}; }
+    const d = DEF[g]; return { ...d, ...v, ...(d.fields ? { fields: { ...d.fields, ...(v.fields || {}) } } : {}) };
+  };
+  H['GET /api/settings'] = (q, res, b, s) => ok(res, { slip: getSet('slip'), sticker: getSet('sticker'), ...(s.role === 'admin' ? { email: getSet('email') } : {}) });
+  H['POST /api/settings'] = adminOnly((q, res, b, s) => {
+    const g = b.group; if (!DEF[g]) return fail(res, 400, 'Unknown settings group');
+    if (b.reset) { db.prepare('delete from kv where k=?').run(g); audit(s.username, 'settings_reset', g); return ok(res, getSet(g)); }
+    const v = b.value || {}, str = (x, n) => String(x == null ? '' : x).slice(0, n), bool = x => x === true || x === 'true', n = (x, lo, hi, d) => { const t = parseFloat(x); return isFinite(t) && t >= lo && t <= hi ? t : d; }, clean = {};
+    if (g === 'slip') { clean.title = str(v.title, 80); clean.footer = str(v.footer, 120); clean.qr = bool(v.qr); clean.fields = {}; SLIP_FIELDS.forEach(f => { clean.fields[f[0]] = bool((v.fields || {})[f[0]]); }); }
+    else if (g === 'sticker') {
+      clean.cols = Math.round(n(v.cols, 1, 8, 4)); clean.rows = Math.round(n(v.rows, 1, 20, 10)); clean.w = n(v.w, 15, 210, 52.5); clean.h = n(v.h, 10, 297, 29.7);
+      clean.gx = n(v.gx, 0, 30, 0); clean.gy = n(v.gy, 0, 30, 0); clean.title = str(v.title, 40); clean.qr = bool(v.qr); clean.barcode = bool(v.barcode); clean.text = bool(v.text);
+      if (!clean.qr && !clean.barcode) return fail(res, 400, 'Keep at least the QR code or the barcode on the sticker');
+      if (clean.cols * clean.w + (clean.cols - 1) * clean.gx > 210.5) return fail(res, 400, 'The labels are wider than an A4 sheet (210 mm). Reduce the columns or the label width.');
+      if (clean.rows * clean.h + (clean.rows - 1) * clean.gy > 297.5) return fail(res, 400, 'The labels are taller than an A4 sheet (297 mm). Reduce the rows or the label height.');
+    } else { clean.subject = str(v.subject, 200).trim(); clean.body = str(v.body, 5000); if (!clean.subject || !clean.body.trim()) return fail(res, 400, 'Subject and message cannot be empty'); }
+    db.prepare('insert into kv(k,v) values(?,?) on conflict(k) do update set v=excluded.v').run(g, JSON.stringify(clean)); audit(s.username, 'settings_save', g); ok(res, getSet(g));
+  });
+
   // ---------------- confirmation e-mail (Gmail + App Password) ----------------
   const GU = process.env.GMAIL_USER || '', GP = String(process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '');
   const FROM = `"${process.env.MAIL_FROM_NAME || 'BKS Chithrakala Club'}" <${GU}>`, EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -19,10 +48,13 @@ module.exports = function (c) {
   function enqueue(id, force) {
     db.prepare(`insert into email_log(reg_id,status,tries,at) values(?,'pending',0,?) on conflict(reg_id) do update set status='pending',tries=0,err=null,at=excluded.at ${force ? '' : "where email_log.status<>'sent'"}`).run(id, nowIso());
   }
+  function render(tpl, r) {
+    const v = { name: fullName(r), regid: r.regid || '', group: GL[r.age] || (r.age ? 'Group ' + r.age : ''), method: r.pay_method || 'received', school: r.school || '', parent: r.parent || '', extra: process.env.MAIL_EXTRA || '' };
+    return String(tpl).replace(/\{(\w+)\}/g, (m0, k) => (k in v ? v[k] : m0));
+  }
   function mailBody(r) {
-    const g = GL[r.age] || (r.age ? 'Group ' + r.age : ''), extra = process.env.MAIL_EXTRA || '';
-    const text = `Dear Parent/Participant,\n\nYour registration for BKS ILLUSTRA Art Competition 2026 is confirmed and your payment has been received.\n\nParticipant: ${fullName(r)}\nRegistration ID: ${r.regid || ''}\nAge group: ${g}\nPayment: Paid (${r.pay_method || 'received'})\n\nPlease bring the participant's CPR (or passport) and this registration ID to the registration desk on the day.${extra ? '\n\n' + extra : ''}\n\nRegards,\nArt Competition Committee\nBKS Chithrakala Club`;
-    return { text, html: '<div style="font-family:Arial,sans-serif;font-size:15px">' + text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</div>' };
+    const E = getSet('email'), text = render(E.body, r);
+    return { subject: render(E.subject, r), text, html: '<div style="font-family:Arial,sans-serif;font-size:15px">' + text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</div>' };
   }
   let sending = false;
   async function tick() {
@@ -34,7 +66,7 @@ module.exports = function (c) {
       if (!to) return setLog(row.id, 'failed', row.et, 'No email address');
       if (!EMAIL_RE.test(to)) return setLog(row.id, 'failed', row.et, 'Invalid email address', to);
       try {
-        await mailer.sendMail({ from: FROM, to, subject: `BKS ILLUSTRA 2026 - Registration confirmed (${row.regid || ''})`, ...mailBody(row) });
+        await mailer.sendMail({ from: FROM, to, ...mailBody(row) });
         setLog(row.id, 'sent', row.et + 1, null, to); audit('system', 'email_sent', row.regid || String(row.id));
       } catch (e) { const t = row.et + 1; setLog(row.id, t >= 3 ? 'failed' : 'pending', t, String(e.message).slice(0, 200), to); }
     } catch (e) { console.error('mail tick', e.message); } finally { sending = false; }
@@ -64,7 +96,7 @@ module.exports = function (c) {
   H['POST /api/email/test'] = adminOnly(async (q, res, b, s) => {
     if (!mailer) return fail(res, 400, 'Email is not set up. Add GMAIL_USER and GMAIL_APP_PASSWORD on the server.');
     const to = String(b.to || '').trim(); if (!EMAIL_RE.test(to)) return fail(res, 400, 'Enter a valid email address');
-    try { await mailer.sendMail({ from: FROM, to, subject: 'BKS SmartCheck test email', text: 'The email setup works.' }); ok(res, {}); }
+    try { await mailer.sendMail({ from: FROM, to, ...mailBody({ first: 'Sample', last: 'Participant', regid: 'R-0000', age: '3', pay_method: 'Cash', school: 'Sample School', parent: 'Sample Parent' }) }); ok(res, {}); }
     catch (e) { fail(res, 502, 'Could not send: ' + String(e.message).slice(0, 150)); }
   });
 
@@ -143,23 +175,25 @@ module.exports = function (c) {
   const sendPdf = (res, name) => { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"`, 'Cache-Control': 'no-store' }); };
   H['GET /api/fcodes/sheet.pdf'] = staffOnly(async (q, res, b, s) => {
     try {
-      const num = (k, d) => { const v = parseFloat(q.get(k)); return isFinite(v) && v >= 0 ? v : d; };
-      const cols = Math.max(1, Math.min(8, Math.round(num('cols', 4)))), rows = Math.max(1, Math.min(20, Math.round(num('rows', 10))));
-      const w = num('w', 52.5), h = num('h', 29.7), gx = num('gx', 0), gy = num('gy', 0), guides = q.get('guides') === '1';
-      const mx = num('mx', Math.max(0, (210 - (cols * w + (cols - 1) * gx)) / 2)), my = num('my', Math.max(0, (297 - (rows * h + (rows - 1) * gy)) / 2));
+      const S = getSet('sticker'), { cols, rows, w, h, gx, gy } = S, guides = q.get('guides') === '1';
+      const mx = Math.max(0, (210 - (cols * w + (cols - 1) * gx)) / 2), my = Math.max(0, (297 - (rows * h + (rows - 1) * gy)) / 2);
       const which = q.get('which') === 'all' ? 'all' : 'new';
       const list = db.prepare('select code from fcodes where voided=0 and reg_id is null' + (which === 'new' ? ' and printed_at is null' : '') + ' order by rowid').all().map(x => x.code);
       if (!list.length) return fail(res, 404, 'No codes to print. Generate codes first.');
       sendPdf(res, 'stickers.pdf'); const doc = new PDFDocument({ autoFirstPage: false, margin: 0 }); doc.pipe(res);
-      const per = cols * rows, pad = 1.8 * MM, bh = Math.min(7, h * 0.25) * MM, qr = Math.max(8 * MM, Math.min(h * MM - 2 * pad - bh - 1 * MM, w * MM * 0.4));
+      const per = cols * rows, pad = 1.8 * MM, bh = S.barcode ? Math.min(7, h * 0.25) * MM : 0, gap = bh ? 1 * MM : 0, hasTxt = !!(S.text || S.title);
+      const areaH = h * MM - 2 * pad - bh - gap, qr = S.qr ? Math.max(8 * MM, Math.min(areaH, w * MM * (hasTxt ? 0.4 : 0.9))) : 0;
       for (let i = 0; i < list.length; i++) {
         if (i % per === 0) doc.addPage({ size: 'A4', margin: 0 });
         const p = i % per, x = (mx + (p % cols) * (w + gx)) * MM, y = (my + Math.floor(p / cols) * (h + gy)) * MM, code = list[i], t = pretty(code);
         if (guides) doc.save().lineWidth(0.3).strokeColor('#bbbbbb').rect(x, y, w * MM, h * MM).stroke().restore();
-        doc.image(await png({ bcid: 'qrcode', text: code, scale: 10, eclevel: 'M' }), x + pad, y + pad, { width: qr, height: qr });
-        const tx0 = x + pad + qr + 2 * MM; doc.font('Courier-Bold').fontSize(9).fillColor('#000');
-        doc.text(t.slice(0, 9), tx0, y + pad + qr / 2 - 11, { lineBreak: false }); doc.text(t.slice(10), tx0, y + pad + qr / 2 + 1, { lineBreak: false });
-        const bw = (w - 2 * 1.8 - 5) * MM; doc.image(await png({ bcid: 'code128', text: code, scale: 4, height: 12, includetext: false }), x + (w * MM - bw) / 2, y + h * MM - pad - bh, { width: bw, height: bh });
+        if (S.qr) doc.image(await png({ bcid: 'qrcode', text: code, scale: 10, eclevel: 'M' }), x + pad, y + pad, { width: qr, height: qr });
+        if (hasTxt) {
+          const tx0 = x + pad + (qr ? qr + 2 * MM : 0), avail = x + w * MM - pad - tx0, blockH = (S.title ? 10 : 0) + (S.text ? 22 : 0); let ty = y + pad + ((S.qr ? qr : areaH) - blockH) / 2;
+          if (S.title) { doc.font('Helvetica-Bold').fontSize(6.5).fillColor('#000').text(tx(S.title), tx0, ty, { width: avail, lineBreak: false }); ty += 10; }
+          if (S.text) { doc.font('Courier-Bold').fontSize(9).fillColor('#000'); doc.text(t.slice(0, 9), tx0, ty, { lineBreak: false }); doc.text(t.slice(10), tx0, ty + 11, { lineBreak: false }); }
+        }
+        if (S.barcode) { const bw = Math.max(10 * MM, (w - 2 * 1.8 - 5) * MM); doc.image(await png({ bcid: 'code128', text: code, scale: 4, height: 12, includetext: false }), x + (w * MM - bw) / 2, y + h * MM - pad - bh, { width: bw, height: bh }); }
       }
       if (which === 'new') { db.exec('begin'); const u = db.prepare('update fcodes set printed_at=? where code=?'), at = nowIso(); list.forEach(cd => u.run(at, cd)); db.exec('commit'); }
       audit(s.username, 'fcode_sheet', String(list.length)); doc.end();
@@ -167,23 +201,21 @@ module.exports = function (c) {
   });
   H['GET /api/slips.pdf'] = staffOnly(async (q, res, b, s) => {
     try {
-      const g = q.get('group') || 'all', b4 = q.get('size') === 'b4', size = b4 ? [708.66, 1000.63] : [498.9, 708.66];
+      const g = q.get('group') || 'all', b4 = q.get('size') === 'b4', size = b4 ? [708.66, 1000.63] : [498.9, 708.66], S = getSet('slip');
       if (g !== 'all' && !/^[1-5]$/.test(g)) return fail(res, 400, 'Bad group');
       const rows = db.prepare(SEL + ' where a.at is not null' + (g === 'all' ? '' : ' and a.grp=?') + ' order by a.grp, a.seat').all(...(g === 'all' ? [] : [g]));
       if (!rows.length) return fail(res, 404, 'No checked-in participants for this selection.');
       sendPdf(res, 'slips.pdf'); const doc = new PDFDocument({ autoFirstPage: false, margin: 0 }); doc.pipe(res);
       for (const r of rows) {
         doc.addPage({ size, margin: 0 }); const W = size[0], m = 36, cw = W - 2 * m; let y = m;
-        doc.fillColor('#000').font('Helvetica-Bold').fontSize(b4 ? 20 : 16).text('BKS · Registration slip', m, y, { width: cw, align: 'center' }); y += b4 ? 44 : 38;
+        doc.fillColor('#000').font('Helvetica-Bold').fontSize(b4 ? 20 : 16).text(tx(S.title), m, y, { width: cw, align: 'center' }); y += b4 ? 44 : 38;
         doc.fontSize(b4 ? 28 : 22).text(tx(fullName(r)), m, y, { width: cw, align: 'center' }); y += b4 ? 60 : 50;
         doc.fontSize(b4 ? 20 : 16).text('CHECKED IN', m, y, { width: cw, align: 'center' }); y += 30;
         doc.fontSize(b4 ? 64 : 48).text('SEAT ' + seatTxt(r.a_seat), m, y, { width: cw, align: 'center' }); y += b4 ? 90 : 70;
-        const T = [['Age group', 'Group ' + (r.a_grp || r.age || '')], ['Registration ID', r.regid], ['CPR', r.nid_last4 ? '*****' + r.nid_last4 : ''], ['Parent name', r.parent], ['Mobile', r.mobile]];
-        if (b4) T.push(['School', r.school], ['Checked in', new Date(r.a_at).toLocaleString('en-GB', { timeZone: 'Asia/Bahrain' })]);
-        for (const [k, v] of T) { doc.font('Helvetica').fontSize(b4 ? 14 : 12).fillColor('#555').text(k, m, y, { width: cw * 0.35, lineBreak: false }); doc.font('Helvetica-Bold').fillColor('#000').text(tx(v) || '-', m + cw * 0.38, y, { width: cw * 0.62, lineBreak: false }); y += b4 ? 28 : 24; }
-        let cpr = null; try { if (r.nid_enc) cpr = decId(r.nid_enc); } catch (e) { cpr = null; }
+        for (const f of SLIP_FIELDS.filter(f => S.fields[f[0]])) { doc.font('Helvetica').fontSize(b4 ? 14 : 12).fillColor('#555').text(f[1], m, y, { width: cw * 0.35, lineBreak: false }); doc.font('Helvetica-Bold').fillColor('#000').text(tx(f[2](r)) || '-', m + cw * 0.38, y, { width: cw * 0.62, lineBreak: false }); y += b4 ? 28 : 24; }
+        let cpr = null; try { if (S.qr && r.nid_enc) cpr = decId(r.nid_enc); } catch (e) { cpr = null; }
         if (cpr) { const q2 = b4 ? 150 : 120; doc.image(await png({ bcid: 'qrcode', text: String(cpr), scale: 8, eclevel: 'M' }), (W - q2) / 2, y + 14, { width: q2, height: q2 }); }
-        doc.font('Helvetica').fontSize(8).fillColor('#777').text('© 2026 BKS IT. All rights reserved.', m, size[1] - 28, { width: cw, align: 'center', lineBreak: false });
+        doc.font('Helvetica').fontSize(8).fillColor('#777').text(tx(S.footer), m, size[1] - 28, { width: cw, align: 'center', lineBreak: false });
       }
       audit(s.username, 'slips_pdf', `${rows.length} slips, group ${g}`); doc.end();
     } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message); else res.end(); }

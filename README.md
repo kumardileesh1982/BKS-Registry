@@ -47,7 +47,9 @@ Set these environment variables on Render for the confirmation email (Gmail with
 - `GMAIL_USER` - the Gmail address that sends the emails
 - `GMAIL_APP_PASSWORD` - the 16-character App Password (needs 2-step verification on that Google account)
 - `MAIL_FROM_NAME` - optional sender name (default: BKS Chithrakala Club)
-- `MAIL_EXTRA` - optional extra text added to every email (for example event date and venue)
+- `MAIL_EXTRA` - optional text that fills the `{extra}` placeholder in the email (for example event date and venue)
+
+The email text, the slip content and the sticker content and layout can be edited by an admin in Admin -> Content and layout settings. Payment is approved only in this software; the Excel "status" column is no longer used.
 
 Emails are queued and sent one every 5 seconds. Gmail allows about 500 emails per day.
 

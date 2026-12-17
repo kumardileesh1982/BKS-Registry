@@ -125,11 +125,11 @@ function upsertRow(f, source) {
     on conflict(k) do update set regid=excluded.regid,first=excluded.first,last=excluded.last,name=excluded.name,nid_hash=excluded.nid_hash,nid_last4=excluded.nid_last4,nid_enc=excluded.nid_enc,
     dob=excluded.dob,ageyrs=excluded.ageyrs,age=excluded.age,gender=excluded.gender,school=excluded.school,whatsapp=excluded.whatsapp,wa8=excluded.wa8,mobile=excluded.mobile,
     mobile8=excluded.mobile8,parent=excluded.parent,country=excluded.country,pay=excluded.pay,status=excluded.status,
-    paystatus=case when regs.pay_desk is not null then regs.paystatus else excluded.paystatus end,
-    pay_method=case when regs.pay_desk is not null then regs.pay_method else excluded.pay_method end,
+    paystatus=regs.paystatus,
+    pay_method=regs.pay_method,
     email=case when excluded.email<>'' then excluded.email else regs.email end`)
     .run(k, String(f.regid || '').trim(), f.first || '', f.last || '', f.name || '', h, nid ? nid.slice(-4) : '', nid ? encId(nid) : null, f.dob || '', cg.ageyrs, cg.age, f.gender || '', f.school || '',
-      wa, digits(wa).slice(-8), mobile, digits(mobile).slice(-8), f.parent || '', f.country || '', f.pay || '', f.status || '', (/^\s*approved\s*$/i.test(f.status || '') ? 'Paid' : (f.paystatus || 'Unpaid')), source, String(f.email || '').trim(), /^\s*approved\s*$/i.test(f.status || '') ? 'Paid early' : '');
+      wa, digits(wa).slice(-8), mobile, digits(mobile).slice(-8), f.parent || '', f.country || '', f.pay || '', f.status || '', 'Unpaid', source, String(f.email || '').trim(), '');
   return exists ? 'u' : 'i';
 }
 
@@ -197,7 +197,7 @@ H['POST /api/pay'] = (q, res, b, s) => {
   if (b.status === 'Paid') {
     if (isPaid(r.paystatus)) return ok(res, { already: true });
     if (!PM.includes(b.method)) return fail(res, 400, 'Choose the payment method: Cash, Benefit Pay or Paid early');
-    db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=?,pay_method=? where id=?").run(s.desk, s.name, nowIso(), b.method, r.id); audit(s.username, 'payment_accepted', (r.regid || r.k) + ' @' + s.desk + ' ' + b.method); if (mail) mail.enqueue(r.id);
+    db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=?,pay_method=? where id=?").run(s.desk, s.name, nowIso(), b.method, r.id); audit(s.username, 'payment_accepted', (r.regid || r.k) + ' @' + s.desk + ' ' + b.method); if (mail && b.sendEmail !== false) mail.enqueue(r.id);
   } else if (b.status === 'Unpaid') {
     if (!isStaff(s)) return fail(res, 403, 'Only an admin or manager can reverse a payment');
     db.prepare("update regs set paystatus='Unpaid',pay_desk=null,pay_by=null,pay_at=null,pay_method=null where id=?").run(r.id); audit(s.username, 'payment_reversed', r.regid || r.k);
@@ -215,7 +215,7 @@ H['POST /api/spot'] = (q, res, b, s) => {
   const n = (db.prepare('select max(id) m from regs').get().m || 0) + 1, regid = 'SPOT-' + String(n).padStart(4, '0');
   upsertRow({ ...b, age: '', ageyrs: '', regid, status: 'Spot registration', paystatus: 'Unpaid' }, 'spot');
   const r = db.prepare('select id from regs where k=?').get(regid);
-  if (b.paidNow) { db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=?,pay_method=? where id=?").run(s.desk, s.name, nowIso(), b.pay, r.id); if (mail) mail.enqueue(r.id); }
+  if (b.paidNow) { db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=?,pay_method=? where id=?").run(s.desk, s.name, nowIso(), b.pay, r.id); if (mail && b.sendEmail !== false) mail.enqueue(r.id); }
   audit(s.username, 'spot_registration', regid + ' @' + s.desk);
   ok(res, { result: shape(db.prepare(SEL + ' where r.id=?').get(r.id), allowedGroups(s)) });
 };
@@ -230,7 +230,7 @@ H['POST /api/import'] = adminOnly((q, res, b, s) => {
 H['GET /api/stats'] = staffOnly((q, res) => {
   const one = sql => db.prepare(sql).get(), all = sql => db.prepare(sql).all();
   const rows = all(SEL), appr = rows.filter(approved), ci = rows.filter(r => r.a_at);
-  const byAge = {}; rows.forEach(r => { const k = r.age || 'Unknown'; (byAge[k] = byAge[k] || { total: 0, in: 0 }).total++; if (r.a_at) byAge[k].in++; });
+  const byAge = {}; rows.forEach(r => { const k = r.age || 'Unknown'; (byAge[k] = byAge[k] || { total: 0, in: 0, paid: 0 }).total++; if (r.a_at) byAge[k].in++; if (isPaid(r.paystatus)) byAge[k].paid++; });
   const byDesk = {}; ci.forEach(r => byDesk[r.a_desk] = (byDesk[r.a_desk] || 0) + 1);
   const payMethod = {}; rows.filter(r => isPaid(r.paystatus) && r.pay_method).forEach(r => payMethod[r.pay_method] = (payMethod[r.pay_method] || 0) + 1);
   const payDesk = {}; rows.filter(r => r.pay_desk).forEach(r => payDesk[r.pay_desk] = (payDesk[r.pay_desk] || 0) + 1);
