@@ -1,9 +1,4 @@
 {
-  "dependencies": {
-    "pdfkit": "^0.15.0"
-  }
-}
-{
   "name": "bks-smartcheck",
   "version": "1.0.0",
   "private": true,
