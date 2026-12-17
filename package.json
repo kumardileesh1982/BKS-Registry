@@ -4,6 +4,15 @@
   "private": true,
   "description": "BKS SmartCheck shared registration and attendance server (BKS IT)",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=22.13.0" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "bwip-js": "^4.5.1",
+    "nodemailer": "^6.9.16",
+    "pdfkit": "^0.15.0"
+  }
 }

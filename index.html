@@ -75,6 +75,12 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
   <h3>Seats issued (maximum 999 per group)</h3><div id="seats"></div>
   <h3>Latest check-ins</h3><div class="sc" id="latest"></div>
 </section>
+<section id="p-prize" class="hide">
+  <div class="card"><b>Prize lookup</b><p class="mut">Scan the QR or barcode on the drawing sheet, or type the code, to find the participant.</p>
+    <form id="pz_f" class="row"><input id="pz_in" placeholder="Sticker code" autocomplete="off" autocapitalize="characters"><button class="btn pri" style="flex:0 0 100px">Find</button></form>
+    <button class="btn" id="pz_scan" style="width:100%;margin-top:6px">Scan with camera</button><div id="reader4" style="width:100%;margin-top:6px"></div></div>
+  <div id="pz_res"></div>
+</section>
 <section id="p-admin" class="hide">
   <div class="card adminonly"><b>1. Import registrations from Excel</b>
     <p class="mut">Choose the Jotform Excel report (.xlsx or .csv). Importing again adds new people and updates details. Existing check-ins and payments accepted at desks are kept. Full National IDs are never stored, only a secure hash and the last 4 digits.</p>
@@ -89,7 +95,19 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
     <div class="row"><input id="d_name" placeholder="New desk name"><button class="btn" id="d_go" style="flex:0 0 120px">Add desk</button></div>
     <div id="dmsg"></div><div class="sc" id="dtable"></div>
     <h4 style="margin:14px 0 4px;color:var(--pri)">Age groups allowed at each desk</h4><p class="mut">Tick the groups each desk may check in. Admins and managers can check in all groups.</p><div class="sc" id="dmatrix"></div></div>
-  <div class="card adminonly"><b>5. Clear data and start new</b>
+    <div class="card"><b>5. Slips, drawing-sheet stickers and emails</b>
+    <h4 style="margin:10px 0 4px;color:var(--pri)">Bulk slips (checked-in participants, one page each)</h4>
+    <div class="row"><select id="sl_g"><option value="all">All groups</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select><select id="sl_s"><option value="b5">B5</option><option value="b4">B4</option></select><button class="btn pri" id="sl_go">Download slips PDF</button></div>
+    <h4 style="margin:14px 0 4px;color:var(--pri)">Drawing-sheet stickers (QR + barcode + code)</h4><div class="mut" id="fc_sum"></div>
+    <div class="row adminonly"><input id="fc_n" type="number" placeholder="How many codes?" min="1" max="5000"><button class="btn" id="fc_gen">Generate codes</button></div>
+    <div class="row"><input id="fc_cols" type="number" value="4" title="Columns"><input id="fc_rows" type="number" value="10" title="Rows"><input id="fc_w" type="number" step="0.1" value="52.5" title="Label width mm"><input id="fc_h" type="number" step="0.1" value="29.7" title="Label height mm"></div>
+    <p class="mut">Columns, rows, label width and height (mm) of your A4 sticker sheet.</p>
+    <label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" id="fc_g" style="width:28px;height:28px"> Draw label outlines (test on plain paper)</label>
+    <div class="row"><button class="btn pri" id="fc_new">Print new stickers (A4 PDF)</button><button class="btn" id="fc_all">Reprint all unused</button></div><div id="fc_msg" class="mut"></div>
+    <h4 style="margin:14px 0 4px;color:var(--pri)">Confirmation emails</h4><div class="mut" id="em_sum"></div>
+    <div class="row"><button class="btn" id="em_all">Queue emails for all paid</button><button class="btn" id="em_retry">Retry failed</button></div>
+    <div class="row adminonly"><input id="em_to" type="email" placeholder="Send a test email to..."><button class="btn" id="em_test" style="flex:0 0 100px">Test</button></div><div id="em_msg" class="mut"></div></div>
+  <div class="card adminonly"><b>6. Clear data and start new</b>
     <p class="mut">Removes data for a fresh start. Users and desks are kept. This cannot be undone. Type CLEAR first.</p>
     <input id="clr" placeholder="Type CLEAR" autocomplete="off">
     <div class="row"><button class="btn" id="clr1">Clear check-ins only</button><button class="btn" id="clr2" style="border-color:var(--bad);color:var(--bad)">Clear everything (registrations, check-ins, payments)</button></div><div id="clrmsg" class="mut"></div></div>
@@ -97,7 +115,7 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
 </main>
 </div>
 <footer>© 2026 BKS IT. All rights reserved.</footer>
-<div id="cf" class="hide" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="max-width:480px;width:100%;background:var(--bg);margin:0"><div id="cfb"></div><div class="row"><button class="btn pri" id="cfp">Print</button><button class="btn" id="cfx">Close</button></div></div></div>
+<div id="cf" class="hide" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="max-width:480px;width:100%;background:var(--bg);margin:0"><div id="cfb"></div><div id="stk"></div><div class="row"><button class="btn pri" id="cfp">Print</button><button class="btn" id="cfx">Close</button></div></div></div>
 <div id="slip"></div>
 
 <script>(function(){
@@ -119,14 +137,14 @@ $("out").onclick=async function(){await api("/api/logout",{}).catch(function(){}
 
 /* tabs */
 function start(){$("login").classList.add("hide");$("app").classList.remove("hide");$("who").textContent=ME.name+" · "+ME.desk+" · "+ME.role;$("m-name").style.display=ME.role==="admin"?"":"none";[].forEach.call(document.querySelectorAll(".adminonly"),function(e){e.style.display=ME.role==="admin"?"":"none"});if(ME.role==="manager")$("u_role").innerHTML='<option value="volunteer">Volunteer</option>';
-  var T=[["check","Check-in"],["spot","Spot registration"]];if(STAFF()){T.push(["dash","Dashboard"]);T.push(["admin","Admin"])}
+  var T=[["check","Check-in"],["spot","Spot registration"]];if(STAFF()){T.push(["prize","Prize lookup"]);T.push(["dash","Dashboard"]);T.push(["admin","Admin"])}
   $("tabs").innerHTML="";T.forEach(function(t){var b=document.createElement("button");b.textContent=t[1];b.dataset.t=t[0];b.onclick=function(){tab(t[0])};$("tabs").appendChild(b)});
   $("ptick").checked=localStorage.getItem("bks_print")==="1";$("psize").value=localStorage.getItem("bks_psize")==="b4"?"b4":"b5";
   tab("check")}
 $("ptick").onchange=function(){localStorage.setItem("bks_print",this.checked?"1":"0")};
 $("psize").onchange=function(){localStorage.setItem("bks_psize",this.value)};
-function tab(n){["check","spot","dash","admin"].forEach(function(x){$("p-"+x).classList.toggle("hide",x!==n)});[].forEach.call($("tabs").children,function(b){b.classList.toggle("on",b.dataset.t===n)});
-  clearInterval(dashT);if(n==="dash"){dash();dashT=setInterval(dash,5000)}if(n==="admin")adminLoad();if(n==="check"){$("q").focus();loadGroups()}}
+function tab(n){["check","spot","dash","admin","prize"].forEach(function(x){$("p-"+x).classList.toggle("hide",x!==n)});[].forEach.call($("tabs").children,function(b){b.classList.toggle("on",b.dataset.t===n)});
+  clearInterval(dashT);if(n==="dash"){dash();dashT=setInterval(dash,5000)}if(n==="admin"){adminLoad();extrasLoad()}if(n==="prize")$("pz_in").focus();if(n==="check"){$("q").focus();loadGroups()}}
 
 /* search */
 function pad(n){return n?String(n).padStart(3,"0"):"—"}
@@ -138,27 +156,30 @@ async function find(v,m,quiet){last={q:v,m:m};if(!quiet)say("","");
 $("f").onsubmit=function(e){e.preventDefault();find($("q").value,mode)};
 function fld(l,v){return'<div><span>'+l+'</span><div>'+(esc(v)||"—")+"</div></div>"}
 function render(list){shown=list;$("res").innerHTML=list.map(function(r,i){
-  var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(STAFF()?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span> <button class="btn" data-pay="'+r.id+'" style="padding:8px 14px">Accept payment at '+esc(ME.desk)+"</button>";
+  var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payMethod?" · "+esc(r.payMethod):"")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(STAFF()?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span> <span class="mut">Accept payment at '+esc(ME.desk)+':</span> '+["Cash","Benefit Pay","Paid early"].map(function(m){return'<button class="btn" data-pay="'+r.id+'" data-method="'+m+'" style="padding:8px 14px;margin:2px">'+m+"</button>"}).join(" ");
   var gb=r.group==="Other"?'<span class="badge" style="background:var(--bad)">NO GROUP</span>':'<span class="badge" style="background:var(--'+(r.grpOpen?"ok":"bad")+')">GROUP '+esc(r.group)+(r.grpOpen?" · ALLOWED":" · NOT ALLOWED HERE")+"</span>";
   var act;
+  var em=STAFF()&&r.paid?'<div class="mut" style="margin:6px 0">Confirmation email: <b>'+(r.hasEmail?(r.emailStatus||"not queued"):"no email address")+"</b> "+(r.hasEmail?'<button class="btn" data-rs="'+r.id+'" style="padding:4px 10px;font-size:14px">Send / resend</button>':"")+"</div>":"";
   if(r.att)act='<div class="msg warn">ALREADY CHECKED IN '+esc(fmt(r.att.at))+"<br>"+esc(r.att.desk)+" · "+esc(r.att.vol)+'</div><div class="msg" style="background:var(--pri)">GROUP '+esc(r.att.grp||r.group)+" · SEAT "+pad(r.att.seat)+'</div><button class="btn" data-p="'+i+'" style="width:100%;margin-top:6px">Reprint slip</button>';
   else if(r.paid&&r.grpOpen)act='<button class="go" data-i="'+i+'">CHECK IN</button>';
   else act='<div class="msg warn">NOT ELIGIBLE FOR CHECK IN<br><span style="font-size:16px">'+(!r.paid?"Payment not received. Accept payment above to enable check-in.":r.group==="Other"?"No age group set. Ask an admin.":"Group "+esc(r.group)+" is not enabled for "+esc(ME.desk)+". Send the participant to the correct desk.")+"</span></div>";
   if(STAFF()&&!r.att)act+='<button class="btn" data-pn="'+i+'" style="width:100%;margin-top:6px">Print slip without check-in (admin)</button>';
+  if(r.att&&!r.sticker)act+='<button class="btn" data-stk="'+i+'" style="width:100%;margin-top:6px">Link drawing-sheet sticker</button>';
+  if(STAFF()&&r.att&&r.sticker)act+='<button class="btn" data-vs="'+r.id+'" style="width:100%;margin-top:6px">Void sticker (replace it)</button>';
   if(ME.role==="admin")act+='<button class="btn" data-edit="'+i+'" style="width:100%;margin-top:6px">Edit record (admin)</button>';
   return'<div class="card"><div class="name"><b>'+esc(r.first||r.name)+"</b> <b>"+esc(r.last||"")+"</b></div>"+
   '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> "+gb+" "+(r.status?'<span class="mut">Excel status: '+esc(r.status)+"</span>":"")+"</div>"+
   '<div class="g">'+fld("Date of birth",r.dob)+fld("Age",r.ageyrs?r.ageyrs+" years":"")+fld("Age group",r.age)+fld("Gender",r.gender)+fld("School name",r.school)+fld("WhatsApp number",r.whatsapp)+fld("Mobile",r.mobile)+fld("Registration ID",r.regid)+fld("National ID",r.cpr)+fld("Parent name",r.parent)+fld("Country of residence",r.country)+fld("Payment method",r.pay)+"</div>"+
-  '<div style="margin:8px 0">Payment: '+pay+"</div>"+act+"</div>"}).join("")}
+  '<div style="margin:8px 0">Payment: '+pay+"</div>"+em+act+"</div>"}).join("")}
 /* check-in confirmation window */
 var cfData=null;
 function confirmBox(r,x,dup){cfData={r:r,a:{at:x.at,desk:x.desk,vol:x.vol,seat:x.seat,grp:x.group}};
   $("cfb").innerHTML=(dup?'<div class="msg warn">ALREADY CHECKED IN</div>':'<div class="msg ok">✔ CHECKED IN</div>')+'<div class="name" style="text-align:center"><b>'+esc(nameOf(r))+'</b></div><div style="text-align:center;margin:6px 0">Registration ID: <b>'+esc(r.regid)+'</b></div><div style="text-align:center;font-size:36px;font-weight:800;color:var(--pri)">GROUP '+esc(x.group)+'</div><div style="text-align:center;font-size:76px;line-height:1.1;font-weight:900;color:var(--ok)">SEAT '+pad(x.seat)+'</div><div style="text-align:center;margin-top:6px">Desk: <b>'+esc(x.desk)+'</b> · Status: <b>CHECKED IN</b></div><div class="mut" style="text-align:center">'+esc(fmt(x.at))+" · "+esc(x.vol)+"</div>";
-  $("cf").classList.remove("hide");$("cfx").focus()}
+  $("cf").classList.remove("hide");stkUI(r)}
 $("cfp").onclick=function(){if(cfData)slip(cfData.r,cfData.a)};
 $("cfx").onclick=function(){$("cf").classList.add("hide");$("q").focus()};
 /* admin: edit / delete a participant record */
-function editForm(r){var F=[["first","First name"],["last","Last name"],["name","Full name (only if no first/last)"],["dob","Date of birth"],["gender","Gender"],["school","School name"],["whatsapp","WhatsApp number"],["mobile","Mobile"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method"]];
+function editForm(r){var F=[["first","First name"],["last","Last name"],["name","Full name (only if no first/last)"],["dob","Date of birth"],["gender","Gender"],["school","School name"],["whatsapp","WhatsApp number"],["mobile","Mobile"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method"],["email","Email"]];
   $("editbox").innerHTML='<div class="card"><b>Edit record: '+esc(nameOf(r))+'</b> <span class="mut">Registration ID '+esc(r.regid)+"</span><div class='g2' style='margin-top:8px'>"+F.map(function(f){return"<div><span class='mut'>"+f[1]+"</span><input data-ef='"+f[0]+"' value=\""+esc(r[f[0]])+"\"></div>"}).join("")+
   "<div><span class='mut'>Age group (1 to 5)</span><select id='e_age'"+(r.att?" disabled":"")+">"+["1","2","3","4","5"].map(function(g){return"<option"+(String(r.age)===g?" selected":"")+">"+g+"</option>"}).join("")+"</select></div><div><span class='mut'>New National ID (leave empty to keep)</span><input id='e_nid' autocomplete='off'></div></div>"+
   (r.att?'<p class="mut">Checked in: Group '+esc(r.att.grp)+", seat "+pad(r.att.seat)+". Check-in and seat are not changed by editing, and the age group cannot be changed after check-in.</p>":"")+
@@ -171,10 +192,13 @@ function editForm(r){var F=[["first","First name"],["last","Last name"],["name",
     $("e_no").onclick=function(){$("e_conf").innerHTML=""};
     $("e_yes").onclick=async function(){try{await api("/api/reg/delete",{id:r.id,confirm:true});$("editbox").innerHTML="";say("ok","Record deleted.");render([]);shown=[]}catch(e){$("e_msg").textContent=e.message}}}}
 $("res").onclick=async function(e){if(busy)return;var t;
+  if(t=e.target.closest("button[data-stk]")){var sr=shown[+t.dataset.stk];confirmBox(sr,{at:sr.att.at,desk:sr.att.desk,vol:sr.att.vol,seat:sr.att.seat,group:sr.att.grp},true);return}
+  if(t=e.target.closest("button[data-vs]")){if(confirm("Void this participant's sticker? Another sticker can then be linked."))try{await api("/api/fcode/void",{id:+t.dataset.vs});await find(last.q,last.m,true)}catch(x){say("err",x.message)}return}
+  if(t=e.target.closest("button[data-rs]")){try{await api("/api/email/resend",{id:+t.dataset.rs});say("ok","Email queued.");await find(last.q,last.m,true)}catch(x){say("err",x.message)}return}
   if(t=e.target.closest("button[data-edit]")){editForm(shown[+t.dataset.edit]);return}
   if(t=e.target.closest("button[data-pn]")){var pn=shown[+t.dataset.pn];slip(pn,null);return}
   if(t=e.target.closest("button[data-p]")){var pr=shown[+t.dataset.p];slip(pr,pr.att);return}
-  if(t=e.target.closest("button[data-pay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.pay,status:"Paid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
+  if(t=e.target.closest("button[data-pay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.pay,status:"Paid",method:t.dataset.method});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button[data-unpay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.unpay,status:"Unpaid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button.go")){var r=shown[+t.dataset.i];busy=true;
     try{var x=await api("/api/checkin",{id:r.id});
@@ -194,6 +218,38 @@ $("scanbtn").onclick=function(){
   scanner.start({facingMode:"environment"},{fps:10,qrbox:250},function(t){scanner.stop().catch(function(){});scanner=null;$("scanbtn").textContent="Scan QR code";setMode("cpr");find(t,"cpr")},function(){})
    .catch(function(){scanner=null;$("scanbtn").textContent="Scan QR code";say("err","Camera unavailable. Camera needs HTTPS and permission. Type the National ID instead.")})};
 
+
+/* camera scan into a given element */
+function scanTo(id,cb){if(scanner){scanner.stop().catch(function(){});scanner=null}
+  if(!window.Html5Qrcode){alert("Scanner library did not load.");return}
+  scanner=new Html5Qrcode(id);scanner.start({facingMode:"environment"},{fps:10,qrbox:250},function(t){scanner.stop().catch(function(){});scanner=null;cb(t)},function(){})
+   .catch(function(){scanner=null;alert("Camera unavailable. Camera needs HTTPS and permission.")})}
+/* drawing-sheet sticker linking (inside the check-in box) */
+function stkUI(r){var el=$("stk");
+  if(r.sticker){el.innerHTML='<div class="msg ok" style="margin-top:8px">Drawing-sheet sticker linked ✔</div>';$("cfx").focus();return}
+  el.innerHTML='<div style="margin-top:10px"><b>Drawing-sheet sticker</b><div class="row"><input id="stkin" placeholder="Scan or type sticker code" autocomplete="off" autocapitalize="characters"><button class="btn pri" id="stkgo" style="flex:0 0 90px">Link</button></div><button class="btn" id="stkscan" style="width:100%;margin-top:6px">Scan sticker with camera</button><div id="reader3" style="width:100%;margin-top:6px"></div><div id="stkmsg"></div></div>';
+  var go=async function(){var v=$("stkin").value;if(!v.trim())return;try{await api("/api/fcode/link",{id:r.id,code:v});r.sticker=true;stkUI(r)}catch(e){$("stkmsg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>";$("stkin").value="";$("stkin").focus()}};
+  $("stkgo").onclick=go;$("stkin").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();go()}};
+  $("stkscan").onclick=function(){scanTo("reader3",function(t){$("stkin").value=t;go()})};$("stkin").focus()}
+/* prize lookup */
+async function pzFind(){var v=$("pz_in").value;if(!v.trim())return;$("pz_res").innerHTML="";
+  try{pzShow(await api("/api/fcode/lookup?code="+encodeURIComponent(v)))}catch(e){$("pz_res").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}$("pz_in").select()}
+function pzShow(x){var r=x.result;$("pz_res").innerHTML='<div class="card"><div class="name"><b>'+esc(nameOf(r))+'</b></div><div class="g">'+fld("Age group",r.age)+fld("Seat",r.att?pad(r.att.seat):"")+fld("School name",r.school)+fld("Registration ID",r.regid)+fld("National ID",r.cpr)+fld("Parent name",r.parent)+'</div><div class="row" style="margin-top:8px"><select id="pz_sel">'+["","1st","2nd","3rd","Consolation","Special"].map(function(p){return'<option value="'+p+'"'+(p===x.prize?" selected":"")+">"+(p||"No prize")+"</option>"}).join("")+'</select><button class="btn pri" id="pz_save" style="flex:0 0 100px">Save</button></div><div id="pz_msg"></div></div>';
+  $("pz_save").onclick=async function(){try{await api("/api/prize",{id:r.id,prize:$("pz_sel").value});$("pz_msg").innerHTML='<div class="msg ok">Saved</div>'}catch(e){$("pz_msg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}}}
+$("pz_f").onsubmit=function(e){e.preventDefault();pzFind()};
+$("pz_scan").onclick=function(){scanTo("reader4",function(t){$("pz_in").value=t;pzFind()})};
+/* admin: slips, stickers, e-mails */
+async function extrasLoad(){try{var f=await api("/api/fcodes/summary"),m=await api("/api/email/summary");
+  $("fc_sum").innerHTML="Codes: <b>"+f.total+"</b> · printed "+f.printed+" · linked "+f.linked+" · free "+f.available+" (not yet printed "+f.unprinted+") · voided "+f.voided;
+  $("em_sum").innerHTML=(m.configured?"Sending from <b>"+esc(m.from)+"</b>":'<span style="color:var(--bad)">Email is not set up on the server (GMAIL_USER / GMAIL_APP_PASSWORD).</span>')+"<br>Sent <b>"+m.sent+"</b> · waiting to send "+m.pending+" · failed "+m.failed+" · paid with email but not queued "+m.waiting}catch(e){}}
+function sheetUrl(w){return"/api/fcodes/sheet.pdf?which="+w+"&cols="+$("fc_cols").value+"&rows="+$("fc_rows").value+"&w="+$("fc_w").value+"&h="+$("fc_h").value+($("fc_g").checked?"&guides=1":"")}
+$("sl_go").onclick=function(){window.open("/api/slips.pdf?group="+$("sl_g").value+"&size="+$("sl_s").value)};
+$("fc_gen").onclick=async function(){try{var x=await api("/api/fcodes/generate",{count:+$("fc_n").value});$("fc_msg").textContent=x.made+" codes generated.";extrasLoad()}catch(e){$("fc_msg").textContent=e.message}};
+$("fc_new").onclick=function(){window.open(sheetUrl("new"))};$("fc_all").onclick=function(){window.open(sheetUrl("all"))};
+$("em_all").onclick=async function(){if(!confirm("Queue a confirmation email for every paid registration that has not been emailed yet?"))return;try{var x=await api("/api/email/queue-all",{});$("em_msg").textContent=x.queued+" emails queued.";extrasLoad()}catch(e){$("em_msg").textContent=e.message}};
+$("em_retry").onclick=async function(){try{var x=await api("/api/email/retry-failed",{});$("em_msg").textContent=x.queued+" failed emails queued again.";extrasLoad()}catch(e){$("em_msg").textContent=e.message}};
+$("em_test").onclick=async function(){try{await api("/api/email/test",{to:$("em_to").value});$("em_msg").textContent="Test email sent."}catch(e){$("em_msg").textContent=e.message}};
+
 /* slip printing */
 async function slip(r,a){var b4=localStorage.getItem("bks_psize")==="b4";
   $("pg").textContent=b4?"@page{size:250mm 353mm;margin:6mm}":"@page{size:176mm 250mm;margin:6mm}";$("slip").className=b4?"b4":"";
@@ -207,7 +263,7 @@ async function slip(r,a){var b4=localStorage.getItem("bks_psize")==="b4";
   setTimeout(function(){window.print()},50)}
 
 /* spot registration */
-var SF=[["first","First name *"],["last","Last name *"],["nid","National ID / CPR *"],["mobile","Mobile *"],["whatsapp","WhatsApp number"],["dob","Date of birth *","date"],["gender","Gender *","select:Male,Female"],["school","School name"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method","select:Cash,Card,BenefitPay,Other"]];
+var SF=[["first","First name *"],["last","Last name *"],["nid","National ID / CPR *"],["mobile","Mobile *"],["whatsapp","WhatsApp number"],["dob","Date of birth *","date"],["gender","Gender *","select:Male,Female"],["school","School name"],["parent","Parent name"],["country","Country of residence"],["pay","Payment method","select:Cash,Benefit Pay,Paid early"]];
 $("spotf").innerHTML=SF.map(function(f){var s=f[2]&&f[2].indexOf("select:")===0;return"<div><span class='mut'>"+f[1]+"</span>"+(s?"<select id='s_"+f[0]+"'><option value=''>—</option>"+f[2].slice(7).split(",").map(function(o){return"<option>"+o+"</option>"}).join("")+"</select>":"<input id='s_"+f[0]+"' type='"+(f[2]||"text")+"' autocomplete='off'>")+"</div>"}).join("");
 function grpOf(dob){var m=String(dob||"").match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return null;var a=2026-(+m[1]);if(12<+m[2]||(12===+m[2]&&10<+m[3]))a--;var g=a>=3&&a<=5?1:a>=6&&a<=8?2:a>=9&&a<=11?3:a>=12&&a<=14?4:a>=15&&a<=17?5:0;return{age:a,g:g}}
 function showGrp(){var x=grpOf($("s_dob").value);$("s_agegrp").value=x&&x.g?x.g:"";
@@ -228,10 +284,11 @@ async function dash(){try{var s=await api("/api/stats");
   $("seats").innerHTML=[1,2,3,4,5].map(function(g){var n=(s.seats||{})[g]||0;return"<div>Group "+g+": "+n+" / 999"+(n>=999?" <b style='color:var(--bad)'>FULL</b>":"")+"</div>"}).join("");
   $("bydesk").innerHTML=Object.keys(s.byDesk).map(function(k){return"<div>"+esc(k)+": "+s.byDesk[k]+"</div>"}).join("")||'<span class="mut">None yet</span>';
   $("paydesk").innerHTML=Object.keys(s.payDesk).map(function(k){return"<div>"+esc(k)+": "+s.payDesk[k]+" payments</div>"}).join("")||'<span class="mut">None yet</span>';
+  $("paydesk").innerHTML+=Object.keys(s.payMethod||{}).length?"<div style=\"margin-top:6px\"><b>By method</b></div>"+Object.keys(s.payMethod).map(function(k){return"<div>"+esc(k)+": "+s.payMethod[k]+"</div>"}).join(""):"";
   $("latest").innerHTML="<table>"+s.latest.map(function(l){return"<tr><td>"+esc(new Date(l.at).toLocaleTimeString())+"</td><td>"+esc(l.name)+"</td><td>"+esc(l.desk)+"</td><td>"+esc(l.vol)+"</td></tr>"}).join("")+"</table>"}catch(e){}}
 
 /* admin: import */
-var RULES=[["status",/approv|^\s*(registration\s*|application\s*)?status\s*$/i],["nid",/national\s*id|cpr/i],["country",/^\s*country of residence\s*$/i],["regid",/registration\s*id/i],["parent",/parent/i],["dob",/date of birth|dob|birth/i],["age",/age\s*group/i],["ageyrs",/^\s*age\s*(\(.*\))?\s*$/i],["gender",/gender|^\s*sex/i],["school",/school/i],["whatsapp",/whats\s*app/i],["paystatus",/payment\s*status|^\s*paid\s*$/i],["pay",/payment/i],["mobile",/^\s*(mob|mobile|phone)/i],["first",/^\s*first\s*name/i],["last",/^\s*last\s*name/i],["name",/^\s*(full\s*)?name\s*$/i]];
+var RULES=[["email",/e-?mail/i],["status",/approv|^\s*(registration\s*|application\s*)?status\s*$/i],["nid",/national\s*id|cpr/i],["country",/^\s*country of residence\s*$/i],["regid",/registration\s*id/i],["parent",/parent/i],["dob",/date of birth|dob|birth/i],["age",/age\s*group/i],["ageyrs",/^\s*age\s*(\(.*\))?\s*$/i],["gender",/gender|^\s*sex/i],["school",/school/i],["whatsapp",/whats\s*app/i],["paystatus",/payment\s*status|^\s*paid\s*$/i],["pay",/payment/i],["mobile",/^\s*(mob|mobile|phone)/i],["first",/^\s*first\s*name/i],["last",/^\s*last\s*name/i],["name",/^\s*(full\s*)?name\s*$/i]];
 function mapH(h){var m={},u={};h.forEach(function(x,i){var r=RULES.find(function(r){return!u[r[0]]&&r[1].test(x)});if(r){m[i]=r[0];u[r[0]]=1}});return m}
 $("file").onchange=function(){var f=this.files[0];if(!f)return;if(!window.XLSX){$("imp").innerHTML='<div class="msg err">Excel library did not load. Check the internet connection.</div>';return}
   var rd=new FileReader();rd.onload=function(){var wb=XLSX.read(rd.result,{type:"array"});var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:""});
@@ -244,10 +301,10 @@ $("file").onchange=function(){var f=this.files[0];if(!f)return;if(!window.XLSX){
   rd.readAsArrayBuffer(f)};
 
 /* admin: reports */
-var REP=[["all","All"],["checked_in","Checked in"],["pending","Paid, not checked in"],["by_desk","Check-ins by desk"],["by_group","Check-ins by age group (seat order)"],["payments","Payments by desk"],["unpaid","Unpaid"],["spot","Spot registrations"],["duplicates","Duplicate IDs"],["missing_id","Missing ID"]];
+var REP=[["x_fcodes","False number report (with names)"],["x_fcodes_judges","False number list for judges (no names)"],["x_prizes","Prize list"],["x_email_failed","Emails not sent"],["all","All"],["checked_in","Checked in"],["pending","Paid, not checked in"],["by_desk","Check-ins by desk"],["by_group","Check-ins by age group (seat order)"],["payments","Payments by desk"],["unpaid","Unpaid"],["spot","Spot registrations"],["duplicates","Duplicate IDs"],["missing_id","Missing ID"]];
 $("reports").innerHTML=REP.map(function(r){return'<div class="card" style="margin:0"><b>'+r[1]+'</b><div class="row"><button class="btn" data-k="'+r[0]+'" data-f="xlsx">Excel</button><button class="btn" data-k="'+r[0]+'" data-f="csv">CSV</button></div></div>'}).join("");
 var repClick=async function(e){var b=e.target.closest("button[data-k]");if(!b)return;
-  try{var d=await api("/api/export?kind="+b.dataset.k),aoa=[d.head].concat(d.rows),name="bks-"+b.dataset.k+"-"+new Date().toISOString().slice(0,10),blob;
+  try{var d=await api((b.dataset.k.indexOf("x_")===0?"/api/export2":"/api/export")+"?kind="+b.dataset.k),aoa=[d.head].concat(d.rows),name="bks-"+b.dataset.k+"-"+new Date().toISOString().slice(0,10),blob;
     if(b.dataset.f==="xlsx"&&window.XLSX){var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),"Report");blob=new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})]);name+=".xlsx"}
     else{blob=new Blob(["\ufeff"+aoa.map(function(r){return r.map(function(c){return'"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n")],{type:"text/csv"});name+=".csv"}
     var u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000)}catch(x){alert(x.message)}};

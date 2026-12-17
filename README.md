@@ -39,3 +39,16 @@ Passwords are hashed (scrypt). The audit log never contains National IDs.
   Without a disk, Render erases the database on every deploy and restart (free instances also sleep).
 - Set env var `ADMIN_PASSWORD` before the first start (otherwise the generated password is in the Logs tab).
 - Render provides HTTPS, so camera scanning and secure cookies work.
+
+## Confirmation email, bulk slips and drawing-sheet stickers
+
+Set these environment variables on Render for the confirmation email (Gmail with an App Password):
+
+- `GMAIL_USER` - the Gmail address that sends the emails
+- `GMAIL_APP_PASSWORD` - the 16-character App Password (needs 2-step verification on that Google account)
+- `MAIL_FROM_NAME` - optional sender name (default: BKS Chithrakala Club)
+- `MAIL_EXTRA` - optional extra text added to every email (for example event date and venue)
+
+Emails are queued and sent one every 5 seconds. Gmail allows about 500 emails per day.
+
+Note: a stored, encrypted copy of each National ID is kept (key in `secret.key`) so the slip QR can be printed. Back up `secret.key` and do not share it.
