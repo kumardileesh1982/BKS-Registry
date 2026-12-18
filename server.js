@@ -40,6 +40,7 @@ try { db.exec('alter table regs add column nid_enc text'); } catch (e) { /* alre
 try { db.exec('alter table regs add column email text'); } catch (e) { /* already exists */ }
 try { db.exec('alter table regs add column pay_method text'); } catch (e) { /* already exists */ }
 try { db.exec('alter table regs add column prize text'); } catch (e) { /* already exists */ }
+try { db.exec('alter table desks add column pay_on integer not null default 1'); } catch (e) { /* already exists */ }
 try { db.exec('alter table regs add column jf_updated text'); } catch (e) { /* already exists */ }
 db.exec(`create table if not exists email_log(reg_id integer primary key, to_addr text, status text not null, tries integer not null default 0, err text, at text);
 create table if not exists fcodes(code text primary key, reg_id integer, linked_at text, linked_by text, linked_desk text, voided integer not null default 0, printed_at text);
@@ -95,6 +96,7 @@ for (const a of db.prepare('select a.reg_id, r.age from attendance a join regs r
 const ok = (res, o = {}, c = 200, h = {}) => { res.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...h }); res.end(JSON.stringify(o)); };
 const fail = (res, c, m, extra) => ok(res, { error: m, ...extra }, c);
 const readBody = req => new Promise((rs, rj) => { let n = 0; const b = []; req.on('data', c => { n += c.length; if (n > 30e6) { rj(new Error('Too large')); req.destroy(); } else b.push(c); }); req.on('end', () => { try { rs(b.length ? JSON.parse(Buffer.concat(b)) : {}); } catch (e) { rj(new Error('Bad JSON')); } }); });
+const deskPayOk = s => { if (stk && !stk.switches().payDesk) return false; const d = db.prepare('select pay_on from desks where name=?').get(s.desk); return !d || d.pay_on !== 0; }; // global switch AND this desk
 let stk = null; // sticker helper from extras.js
 let mail = null; // set at the end by extras.js (confirmation e-mail queue)
 const PM = ['Cash', 'Benefit Pay', 'Paid early']; // payment methods accepted at the desk
@@ -216,7 +218,7 @@ H['POST /api/pay'] = (q, res, b, s) => {
   const r = db.prepare('select * from regs where id=?').get(+b.id); if (!r) return fail(res, 404, 'Not found');
   if (b.status === 'Paid') {
     if (isPaid(r.paystatus)) return ok(res, { already: true });
-    if (s.role === 'volunteer' && stk && !stk.switches().payDesk) return fail(res, 403, 'Payments are not accepted at desks right now. Send the participant to the payment counter.');
+    if (s.role === 'volunteer' && !deskPayOk(s)) return fail(res, 403, 'This desk does not accept payments right now. Send the participant to the payment counter.');
     if (!PM.includes(b.method)) return fail(res, 400, 'Choose the payment method: Cash, Benefit Pay or Paid early');
     db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=?,pay_method=? where id=?").run(s.desk, s.name, nowIso(), b.method, r.id); audit(s.username, 'payment_accepted', (r.regid || r.k) + ' @' + s.desk + ' ' + b.method); if (mail && b.sendEmail !== false) mail.enqueue(r.id);
   } else if (b.status === 'Unpaid') {
@@ -228,7 +230,7 @@ H['POST /api/pay'] = (q, res, b, s) => {
 H['POST /api/spot'] = (q, res, b, s) => {
   const need = ['first', 'last', 'nid', 'mobile', 'gender'].filter(k => !String(b[k] || '').trim());
   if (need.length) return fail(res, 400, 'Required: first name, last name, National ID, mobile, gender');
-  if (b.paidNow && s.role === 'volunteer' && stk && !stk.switches().payDesk) return fail(res, 403, 'Payments are not accepted at desks right now. Register without payment.');
+  if (b.paidNow && s.role === 'volunteer' && !deskPayOk(s)) return fail(res, 403, 'This desk does not accept payments right now. Register without payment.');
   if (b.paidNow && !PM.includes(b.pay)) return fail(res, 400, 'Choose the payment method: Cash, Benefit Pay or Paid early');
   const sa = ageAsOf(b.dob); if (sa == null) return fail(res, 400, 'Date of birth is required to set the age group');
   if (!groupOf(sa)) return fail(res, 400, `Age ${sa} (as on 10 Dec 2026) is outside age groups 1 to 5 (3 to 17 years). Registration not allowed.`);
@@ -244,6 +246,15 @@ H['POST /api/spot'] = (q, res, b, s) => {
 const isStaff = s => s.role === 'admin' || s.role === 'manager';
 const staffOnly = fn => (q, res, b, s, req) => isStaff(s) ? fn(q, res, b, s, req) : fail(res, 403, 'Admin or manager only');
 const adminOnly = fn => (q, res, b, s, req) => s.role === 'admin' ? fn(q, res, b, s, req) : fail(res, 403, 'Admin only');
+H['POST /api/checkin/undo'] = adminOnly((q, res, b, s) => {
+  const r = db.prepare('select * from regs where id=?').get(+b.id); if (!r) return fail(res, 404, 'Not found');
+  const a = db.prepare('select * from attendance where reg_id=?').get(r.id); if (!a) return fail(res, 409, 'This participant is not checked in.');
+  db.exec('begin');
+  try { db.prepare('delete from attendance where reg_id=?').run(r.id); db.prepare('update fcodes set reg_id=null,linked_at=null,linked_by=null,linked_desk=null where reg_id=? and voided=0').run(r.id); db.exec('commit'); }
+  catch (e) { try { db.exec('rollback'); } catch (x) { /* closed */ } throw e; }
+  audit(s.username, 'checkin_reversed', (r.regid || r.k) + ' G' + a.grp + ' seat ' + seatTxt(a.seat) + ' by ' + a.vol + ' @' + a.desk + '; reason: ' + String(b.reason || '').slice(0, 120));
+  ok(res, {});
+});
 H['POST /api/import'] = adminOnly((q, res, b, s) => {
   let i = 0, u = 0, sk = 0; db.exec('begin');
   try { for (const f of (b.rows || [])) { const x = upsertRow(f, 'import'); x === 'i' ? i++ : x === 'u' ? u++ : sk++; } db.exec('commit'); } catch (e) { db.exec('rollback'); throw e; }
@@ -290,7 +301,7 @@ H['POST /api/users'] = staffOnly((q, res, b, s) => {
   audit(s.username, 'user_update', un); ok(res, {});
 });
 H['GET /api/desk-admin'] = staffOnly((q, res) => {
-  const desks = db.prepare('select id,name from desks order by name').all().map(d => ({ id: d.id, name: d.name, groups: db.prepare('select grp from desk_groups where desk_id=? order by grp').all(d.id).map(x => x.grp) }));
+  const desks = db.prepare('select id,name,pay_on from desks order by name').all().map(d => ({ id: d.id, name: d.name, pay: d.pay_on !== 0, groups: db.prepare('select grp from desk_groups where desk_id=? order by grp').all(d.id).map(x => x.grp) }));
   ok(res, { desks, users: db.prepare('select id,username,name,role,active,desk_id from users order by username').all() });
 });
 const deskName = v => String(v || '').trim().slice(0, 40);
@@ -298,6 +309,10 @@ H['POST /api/desks'] = staffOnly((q, res, b, s) => {
   const n = deskName(b.name); if (!n) return fail(res, 400, 'Desk name required');
   if (db.prepare('select 1 from desks where lower(name)=lower(?)').get(n)) return fail(res, 409, 'A desk with this name already exists');
   db.prepare('insert into desks(name) values(?)').run(n); audit(s.username, 'desk_add', n); ok(res, {});
+});
+H['POST /api/desk-pay'] = staffOnly((q, res, b, s) => {
+  const d = db.prepare('select * from desks where id=?').get(+b.desk_id); if (!d) return fail(res, 404, 'Desk not found');
+  db.prepare('update desks set pay_on=? where id=?').run(b.enabled ? 1 : 0, d.id); audit(s.username, b.enabled ? 'desk_pay_on' : 'desk_pay_off', d.name); ok(res, {});
 });
 H['POST /api/desks/rename'] = staffOnly((q, res, b, s) => {
   const n = deskName(b.name); if (!n) return fail(res, 400, 'Desk name required');

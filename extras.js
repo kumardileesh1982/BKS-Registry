@@ -18,7 +18,7 @@ module.exports = function (c) {
     ['cpr', 'CPR', r => (r.nid_last4 ? '*****' + r.nid_last4 : '')], ['parent', 'Parent name', r => r.parent], ['mobile', 'Mobile', r => r.mobile], ['school', 'School', r => r.school], ['status', 'Status', () => 'CHECKED IN']];
   const DEF_BODY = "Dear Parent/Participant,\n\nYour registration for BKS ILLUSTRA Art Competition 2026 is confirmed and your payment has been received.\n\nParticipant: {name}\nRegistration ID: {regid}\nAge group: {group}\nPayment: Paid ({method})\n\nPlease bring the participant's CPR (or passport) and this registration ID to the registration desk on the day.\n\nRegards,\nArt Competition Committee\nBKS Chithrakala Club";
   const DEF = {
-    slip: { title: 'BKS · Registration slip', footer: '© 2026 BKS IT. All rights reserved.', qr: true, pageW: 176, pageH: 250, scale: 1, fields: { group: true, age: false, regid: true, cpr: true, parent: true, mobile: true, school: false, status: false } },
+    slip: { title: 'BKS · Registration slip', footer: '© 2026 BKS IT. All rights reserved.', qr: true, pageW: 176, pageH: 250, scale: 1, sheetW: 210, sheetH: 297, perCols: 1, perRows: 1, outline: false, fields: { group: true, age: false, regid: true, cpr: true, parent: true, mobile: true, school: false, status: false } },
     sticker: { cols: 4, rows: 10, w: 52.5, h: 29.7, gx: 0, gy: 0, title: '', qr: true, barcode: true, text: true },
     switches: { payDesk: true, sticker: false },
     email: { subject: 'BKS ILLUSTRA 2026 - Registration confirmed ({regid})', body: DEF_BODY } };
@@ -27,12 +27,12 @@ module.exports = function (c) {
     const d = DEF[g]; return { ...d, ...v, ...(d.fields ? { fields: { ...d.fields, ...(v.fields || {}) } } : {}) };
   };
   const getSwitches = () => { if (db.prepare("select 1 from kv where k='switches'").get()) return getSet('switches'); return { ...DEF.switches, sticker: !!getSet('sticker').require }; }; // old 'require' setting counts as sticker on
-  H['GET /api/settings'] = (q, res, b, s) => ok(res, { slip: getSet('slip'), sticker: getSet('sticker'), switches: getSwitches(), ...(s.role === 'admin' ? { email: getSet('email') } : {}) });
+  H['GET /api/settings'] = (q, res, b, s) => ok(res, { slip: getSet('slip'), sticker: getSet('sticker'), switches: getSwitches(), deskPay: (() => { const d = db.prepare('select pay_on from desks where name=?').get(s.desk); return !d || d.pay_on !== 0; })(), ...(s.role === 'admin' ? { email: getSet('email') } : {}) });
   H['POST /api/settings'] = adminOnly((q, res, b, s) => {
     const g = b.group; if (!DEF[g]) return fail(res, 400, 'Unknown settings group');
     if (b.reset) { db.prepare('delete from kv where k=?').run(g); audit(s.username, 'settings_reset', g); return ok(res, getSet(g)); }
     const v = b.value || {}, str = (x, n) => String(x == null ? '' : x).slice(0, n), bool = x => x === true || x === 'true', n = (x, lo, hi, d) => { const t = parseFloat(x); return isFinite(t) && t >= lo && t <= hi ? t : d; }, clean = {};
-    if (g === 'slip') { clean.title = str(v.title, 80); clean.footer = str(v.footer, 120); clean.qr = bool(v.qr); clean.pageW = n(v.pageW, 60, 500, 176); clean.pageH = n(v.pageH, 80, 700, 250); clean.scale = n(v.scale, 0.5, 2, 1); clean.fields = {}; SLIP_FIELDS.forEach(f => { clean.fields[f[0]] = bool((v.fields || {})[f[0]]); }); }
+    if (g === 'slip') { clean.title = str(v.title, 80); clean.footer = str(v.footer, 120); clean.qr = bool(v.qr); clean.pageW = n(v.pageW, 60, 500, 176); clean.pageH = n(v.pageH, 80, 700, 250); clean.scale = n(v.scale, 0.5, 2, 1); clean.sheetW = n(v.sheetW, 100, 600, 210); clean.sheetH = n(v.sheetH, 100, 900, 297); clean.perCols = Math.round(n(v.perCols, 1, 6, 1)); clean.perRows = Math.round(n(v.perRows, 1, 8, 1)); clean.outline = bool(v.outline); clean.fields = {}; SLIP_FIELDS.forEach(f => { clean.fields[f[0]] = bool((v.fields || {})[f[0]]); }); }
     else if (g === 'sticker') {
       clean.cols = Math.round(n(v.cols, 1, 8, 4)); clean.rows = Math.round(n(v.rows, 1, 20, 10)); clean.w = n(v.w, 15, 210, 52.5); clean.h = n(v.h, 10, 297, 29.7);
       clean.gx = n(v.gx, 0, 30, 0); clean.gy = n(v.gy, 0, 30, 0); clean.title = str(v.title, 40); clean.qr = bool(v.qr); clean.barcode = bool(v.barcode); clean.text = bool(v.text);
@@ -279,23 +279,27 @@ module.exports = function (c) {
   });
   H['GET /api/slips.pdf'] = staffOnly(async (q, res, b, s) => {
     try {
-      const g = q.get('group') || 'all', S = getSet('slip'), size = [S.pageW * MM, S.pageH * MM], sc = Math.min(S.pageW / 176, S.pageH / 250) * S.scale;
+      const g = q.get('group') || 'all', S = getSet('slip'), outline = q.has('outline') ? q.get('outline') === '1' : !!S.outline;
       if (g !== 'all' && !/^[1-5]$/.test(g)) return fail(res, 400, 'Bad group');
       const rows = db.prepare(SEL + ' where a.at is not null' + (g === 'all' ? '' : ' and a.grp=?') + ' order by a.grp, a.seat').all(...(g === 'all' ? [] : [g]));
       if (!rows.length) return fail(res, 404, 'No checked-in participants for this selection.');
+      const multi = S.perCols * S.perRows > 1, cols = multi ? S.perCols : 1, per = multi ? S.perCols * S.perRows : 1, size = multi ? [S.sheetW * MM, S.sheetH * MM] : [S.pageW * MM, S.pageH * MM];
+      const mg = multi ? 8 * MM : 0, cw0 = (size[0] - 2 * mg) / cols, ch0 = (size[1] - 2 * mg) / (multi ? S.perRows : 1), sc = Math.min(cw0 / (176 * MM), ch0 / (250 * MM)) * S.scale;
       sendPdf(res, 'slips.pdf'); const doc = new PDFDocument({ autoFirstPage: false, margin: 0 }); doc.pipe(res);
-      for (const r of rows) {
-        doc.addPage({ size, margin: 0 }); const W = size[0], m = 36 * sc, cw = W - 2 * m; let y = m;
-        doc.fillColor('#000').font('Helvetica-Bold').fontSize(16 * sc).text(tx(S.title), m, y, { width: cw, align: 'center' }); y += 38 * sc;
-        doc.fontSize(22 * sc).text(tx(fullName(r)), m, y, { width: cw, align: 'center' }); y += 50 * sc;
-        doc.fontSize(16 * sc).text('CHECKED IN', m, y, { width: cw, align: 'center' }); y += 30 * sc;
-        doc.fontSize(48 * sc).text('SEAT ' + seatTxt(r.a_seat), m, y, { width: cw, align: 'center' }); y += 70 * sc;
-        for (const f of SLIP_FIELDS.filter(f => S.fields[f[0]])) { doc.font('Helvetica').fontSize(12 * sc).fillColor('#555').text(f[1], m, y, { width: cw * 0.35, lineBreak: false }); doc.font('Helvetica-Bold').fillColor('#000').text(tx(f[2](r)) || '-', m + cw * 0.38, y, { width: cw * 0.62, lineBreak: false }); y += 24 * sc; }
+      for (let i = 0; i < rows.length; i++) {
+        if (i % per === 0) doc.addPage({ size, margin: 0 });
+        const r = rows[i], p = i % per, ox = mg + (p % cols) * cw0, oy = mg + Math.floor(p / cols) * ch0, m = 36 * sc, cw = cw0 - 2 * m, x0 = ox + m; let y = oy + m;
+        if (outline) doc.save().lineWidth(0.6).strokeColor('#000').dash(4, { space: 3 }).rect(ox + 2, oy + 2, cw0 - 4, ch0 - 4).stroke().undash().restore();
+        doc.fillColor('#000').font('Helvetica-Bold').fontSize(16 * sc).text(tx(S.title), x0, y, { width: cw, align: 'center' }); y += 38 * sc;
+        doc.fontSize(22 * sc).text(tx(fullName(r)), x0, y, { width: cw, align: 'center' }); y += 50 * sc;
+        doc.fontSize(16 * sc).text('CHECKED IN', x0, y, { width: cw, align: 'center' }); y += 30 * sc;
+        doc.fontSize(48 * sc).text('SEAT ' + seatTxt(r.a_seat), x0, y, { width: cw, align: 'center' }); y += 70 * sc;
+        for (const f of SLIP_FIELDS.filter(f => S.fields[f[0]])) { doc.font('Helvetica').fontSize(12 * sc).fillColor('#555').text(f[1], x0, y, { width: cw * 0.35, lineBreak: false }); doc.font('Helvetica-Bold').fillColor('#000').text(tx(f[2](r)) || '-', x0 + cw * 0.38, y, { width: cw * 0.62, lineBreak: false }); y += 24 * sc; }
         let cpr = null; try { if (S.qr && r.nid_enc) cpr = decId(r.nid_enc); } catch (e) { cpr = null; }
-        if (cpr) { const q2 = Math.max(40, Math.min(120 * sc, size[1] - 40 * sc - (y + 14 * sc))); doc.image(await png({ bcid: 'qrcode', text: String(cpr), scale: 8, eclevel: 'M' }), (W - q2) / 2, y + 14 * sc, { width: q2, height: q2 }); }
-        doc.font('Helvetica').fontSize(8 * sc).fillColor('#777').text(tx(S.footer), m, size[1] - 28 * sc, { width: cw, align: 'center', lineBreak: false });
+        if (cpr) { const q2 = Math.max(30, Math.min(120 * sc, oy + ch0 - 40 * sc - (y + 14 * sc))); doc.image(await png({ bcid: 'qrcode', text: String(cpr), scale: 8, eclevel: 'M' }), ox + (cw0 - q2) / 2, y + 14 * sc, { width: q2, height: q2 }); }
+        doc.font('Helvetica').fontSize(8 * sc).fillColor('#777').text(tx(S.footer), x0, oy + ch0 - 28 * sc, { width: cw, align: 'center', lineBreak: false });
       }
-      audit(s.username, 'slips_pdf', `${rows.length} slips, group ${g}`); doc.end();
+      audit(s.username, 'slips_pdf', `${rows.length} slips, group ${g}, ${per} per page`); doc.end();
     } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message); else res.end(); }
   });
   // ---------------- backup to PC (password-protected file) and restore ----------------

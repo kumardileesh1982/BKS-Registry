@@ -74,3 +74,9 @@ Admin -> "Backup and restore" downloads one encrypted file (`.bksbak`) with all 
 
 - Accept payments at desks: when off, volunteer logins cannot record payments (admin and manager still can).
 - Drawing-sheet sticker linking: when off, all sticker linking is hidden; when on, a sticker is required at every check-in.
+
+## Desks, reversing a check-in, slips per sheet
+
+- Admin -> Desks table: each desk has a row of age-group tick boxes for check-in and an "Accept payments" tick box. A volunteer can record a payment only when both the master switch (Event switches) and their desk allow it. Admin and manager can always accept payments.
+- Admin only: "Reverse check-in (admin)" on a checked-in participant removes the check-in and releases the sticker. The seat number stays used (never given to anyone else). The action and the reason are written to the activity log.
+- Slip PDF: Content and layout settings -> "slips per sheet" prints several slips on one sheet (for example 2 x 2 on A4) with an optional dashed outline around each.
