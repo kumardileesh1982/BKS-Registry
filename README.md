@@ -65,3 +65,12 @@ Registrations are read from Jotform (read-only). Environment variables on Render
 - `JOTFORM_SYNC_MINUTES` - optional, default 5 (0 turns automatic sync off)
 
 New submissions are added, and a participant is updated only when their submission was edited in Jotform. Payment, check-in, seat, sticker and prize data are never changed by the sync. A person already imported from Excel is matched by CPR/passport number, so no duplicate is created. Admin -> "Check field mapping" shows which Jotform question goes to which field.
+
+## Backup and restore
+
+Admin -> "Backup and restore" downloads one encrypted file (`.bksbak`) with all data and the secret key. It needs the password chosen at backup time; without it the file cannot be opened. Restore replaces all current data with the backup and restarts the app (Render restarts it automatically; when running on a PC, start it again). The data that was replaced is kept in the `before-restore` folder inside the data directory. Backup files up to about 20 MB can be restored.
+
+## Event switches (Admin -> Content and layout settings)
+
+- Accept payments at desks: when off, volunteer logins cannot record payments (admin and manager still can).
+- Drawing-sheet sticker linking: when off, all sticker linking is hidden; when on, a sticker is required at every check-in.

@@ -52,7 +52,7 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
 <main>
 <section id="p-check">
   <div id="gbar" class="card"></div>
-  <div id="prow" style="display:flex;gap:10px;align-items:center;margin:4px 0;flex-wrap:wrap"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="ptick" style="width:28px;height:28px"> Print slip after check-in</label><select id="psize" style="width:auto;flex:1;min-width:200px"><option value="b5">B5 · full details</option><option value="b4">B4 · name, age, mobile, ID</option></select></div>
+  <div id="prow" style="display:flex;gap:10px;align-items:center;margin:4px 0;flex-wrap:wrap"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="ptick" style="width:28px;height:28px"> Print slip after check-in</label></div>
   <div class="row"><button class="btn pri" id="m-cpr">National ID / CPR</button><button class="btn" id="m-mob">Mobile</button><button class="btn" id="m-name" style="display:none">Name / Reg ID</button></div>
   <form id="f" class="row"><input id="q" autocomplete="off" placeholder="Type or scan National ID"><button class="btn pri" style="flex:0 0 100px">Find</button></form>
   <button class="btn" id="scanbtn" style="width:100%">Scan QR code</button>
@@ -74,10 +74,11 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
   <h3>Check-ins by desk</h3><div id="bydesk"></div>
   <h3>Payments accepted by desk</h3><div id="paydesk"></div>
   <h3>Seats issued (maximum 999 per group)</h3><div id="seats"></div>
+  <h3>Latest registrations</h3><div class="sc" id="latestReg"></div>
   <h3>Latest check-ins</h3><div class="sc" id="latest"></div>
 </section>
 <section id="p-prize" class="hide">
-  <div class="card"><b>Prize lookup</b><p class="mut">Scan the QR or barcode on the drawing sheet, or type the code, to find the participant.</p>
+  <div class="card"><b>Prize lookup</b><p class="mut hide" id="pz_off">Sticker linking is turned off by the admin, so there is nothing to look up.</p><p class="mut">Scan the QR or barcode on the drawing sheet, or type the code, to find the participant.</p>
     <form id="pz_f" class="row"><input id="pz_in" placeholder="Sticker code" autocomplete="off" autocapitalize="characters"><button class="btn pri" style="flex:0 0 100px">Find</button></form>
     <button class="btn" id="pz_scan" style="width:100%;margin-top:6px">Scan with camera</button><div id="reader4" style="width:100%;margin-top:6px"></div></div>
   <div id="pz_res"></div>
@@ -100,7 +101,7 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
     <h4 style="margin:10px 0 4px;color:var(--pri)">Jotform registrations</h4><div class="mut" id="jf_sum"></div>
     <div class="row"><button class="btn pri" id="jf_sync">Sync now</button><button class="btn adminonly" id="jf_check">Check field mapping</button></div><div id="jf_msg" class="mut"></div><div id="jf_map"></div>
     <h4 style="margin:10px 0 4px;color:var(--pri)">Bulk slips (checked-in participants, one page each)</h4>
-    <div class="row"><select id="sl_g"><option value="all">All groups</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select><select id="sl_s"><option value="b5">B5</option><option value="b4">B4</option></select><button class="btn pri" id="sl_go">Download slips PDF</button></div>
+    <div class="row"><select id="sl_g"><option value="all">All groups</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select><button class="btn pri" id="sl_go">Download slips PDF</button></div>
     <h4 style="margin:14px 0 4px;color:var(--pri)">Drawing-sheet stickers (QR + barcode + code)</h4><div class="mut" id="fc_sum"></div>
     <div class="row adminonly"><input id="fc_n" type="number" placeholder="How many codes?" min="1" max="5000"><button class="btn" id="fc_gen">Generate codes</button></div>
     <p class="mut" id="st_note"></p>
@@ -110,8 +111,15 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
     <div class="row"><button class="btn" id="em_all">Queue emails for all paid</button><button class="btn" id="em_retry">Retry failed</button></div>
     <div class="row adminonly"><input id="em_to" type="email" placeholder="Send a test email to..."><button class="btn" id="em_test" style="flex:0 0 100px">Test</button></div><div id="em_msg" class="mut"></div></div>
   <div class="card adminonly"><b>Content and layout settings</b>
-    <h4 style="margin:10px 0 4px;color:var(--pri)">Slip (printed and bulk PDF)</h4>
+    <h4 style="margin:10px 0 4px;color:var(--pri)">Event switches</h4>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="sw_pay" style="width:24px;height:24px"> Accept payments at desks (volunteer logins; admin and manager can always accept)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="sw_stk" style="width:24px;height:24px"> Drawing-sheet sticker linking (when on, a sticker is required at every check-in)</label>
+    <button class="btn pri" id="sw_save">Save switches</button>
+    <h4 style="margin:14px 0 4px;color:var(--pri)">Slip (printed and bulk PDF)</h4>
     <input id="sp_title" placeholder="Slip title"><input id="sp_footer" placeholder="Footer text" style="margin-top:6px">
+    <select id="sp_preset" style="margin-top:6px"><option value="">Custom page size</option><option value="105x148">A6 (105 × 148 mm)</option><option value="148x210">A5 (148 × 210 mm)</option><option value="210x297">A4 (210 × 297 mm)</option><option value="125x176">B6 (125 × 176 mm)</option><option value="176x250">B5 (176 × 250 mm)</option><option value="250x353">B4 (250 × 353 mm)</option></select>
+    <div class="row"><input id="sp_w" type="number" placeholder="Page width mm"><input id="sp_h" type="number" placeholder="Page height mm"><input id="sp_sc" type="number" step="5" placeholder="Content size %"></div>
+    <p class="mut">Page size in mm. Content size 100% is normal for the page size; use a lower or higher value to shrink or enlarge the slip.</p>
     <div id="sp_fields" style="margin-top:6px"></div>
     <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="sp_qr" style="width:24px;height:24px"> Show the CPR QR code</label>
     <button class="btn pri" id="sp_save">Save slip settings</button>
@@ -123,13 +131,20 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
     <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_qr" style="width:24px;height:24px"> QR code</label>
     <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_bc" style="width:24px;height:24px"> Barcode</label>
     <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_tx" style="width:24px;height:24px"> Printed code text</label>
-    <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_req" style="width:24px;height:24px"> Require a sticker at every check-in</label>
     <button class="btn pri" id="st_save">Save sticker settings</button>
     <h4 style="margin:14px 0 4px;color:var(--pri)">Confirmation email text</h4>
     <input id="em_sub" placeholder="Subject"><textarea id="em_body" rows="11" style="width:100%;margin-top:6px;font:inherit;padding:10px;border:1px solid #bbb;border-radius:10px"></textarea>
     <p class="mut">Placeholders: {name} {regid} {group} {method} {school} {parent} {extra}. Use the Test button above to see the result.</p>
     <div class="row"><button class="btn pri" id="em_save">Save email text</button><button class="btn" id="em_reset">Reset to default</button></div>
     <div id="set_msg" class="mut"></div></div>
+  <div class="card adminonly"><b>Backup and restore</b>
+    <p class="mut">The backup is one encrypted file with all data (registrations, payments, check-ins, stickers, users, settings). Without its password it cannot be opened, so keep the password safe.</p>
+    <div class="mut" id="bk_last"></div>
+    <input id="bk_pw" type="password" placeholder="Backup password (8+ characters)" autocomplete="new-password">
+    <button class="btn pri" id="bk_go" style="width:100%;margin-top:6px">Download backup to this computer</button>
+    <h4 style="margin:14px 0 4px;color:var(--pri)">Restore</h4>
+    <input id="rs_file" type="file" accept=".bksbak"><input id="rs_pw" type="password" placeholder="Password of that backup file" autocomplete="off" style="margin-top:6px">
+    <button class="btn" id="rs_go" style="width:100%;margin-top:6px">Restore from backup file</button><div id="bk_msg" class="mut" style="margin-top:6px"></div></div>
   <div class="card adminonly"><b>6. Clear data and start new</b>
     <p class="mut">Removes data for a fresh start. Users and desks are kept. This cannot be undone. Type CLEAR first.</p>
     <input id="clr" placeholder="Type CLEAR" autocomplete="off">
@@ -164,10 +179,10 @@ function start(){loadSettings();start2()}
 function start2(){$("login").classList.add("hide");$("app").classList.remove("hide");$("who").textContent=ME.name+" · "+ME.desk+" · "+ME.role;$("m-name").style.display=ME.role==="admin"?"":"none";[].forEach.call(document.querySelectorAll(".adminonly"),function(e){e.style.display=ME.role==="admin"?"":"none"});if(ME.role==="manager")$("u_role").innerHTML='<option value="volunteer">Volunteer</option>';
   var T=[["check","Check-in"],["spot","Spot registration"]];if(STAFF()){T.push(["prize","Prize lookup"]);T.push(["dash","Dashboard"]);T.push(["admin","Admin"])}
   $("tabs").innerHTML="";T.forEach(function(t){var b=document.createElement("button");b.textContent=t[1];b.dataset.t=t[0];b.onclick=function(){tab(t[0])};$("tabs").appendChild(b)});
-  $("ptick").checked=localStorage.getItem("bks_print")==="1";$("psize").value=localStorage.getItem("bks_psize")==="b4"?"b4":"b5";
+  $("ptick").checked=localStorage.getItem("bks_print")==="1";
   tab("check")}
 $("ptick").onchange=function(){localStorage.setItem("bks_print",this.checked?"1":"0")};
-$("psize").onchange=function(){localStorage.setItem("bks_psize",this.value)};
+
 function tab(n){["check","spot","dash","admin","prize"].forEach(function(x){$("p-"+x).classList.toggle("hide",x!==n)});[].forEach.call($("tabs").children,function(b){b.classList.toggle("on",b.dataset.t===n)});
   clearInterval(dashT);if(n==="dash"){dash();dashT=setInterval(dash,5000)}if(n==="admin"){adminLoad();extrasLoad()}if(n==="prize")$("pz_in").focus();if(n==="check"){$("q").focus();loadGroups()}}
 
@@ -181,7 +196,7 @@ async function find(v,m,quiet){last={q:v,m:m};if(!quiet)say("","");
 $("f").onsubmit=function(e){e.preventDefault();find($("q").value,mode)};
 function fld(l,v){return'<div><span>'+l+'</span><div>'+(esc(v)||"—")+"</div></div>"}
 function render(list){shown=list;$("res").innerHTML=list.map(function(r,i){
-  var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payMethod?" · "+esc(r.payMethod):"")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(STAFF()?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span><br>'+(r.hasEmail?'<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" class="sm" checked style="width:24px;height:24px"> Send confirmation email</label>':'<div class="mut">No email address on file, so no confirmation email will be sent.</div>')+'<span class="mut">Accept payment at '+esc(ME.desk)+':</span> '+["Cash","Benefit Pay","Paid early"].map(function(m){return'<button class="btn" data-pay="'+r.id+'" data-method="'+m+'" style="padding:8px 14px;margin:2px">'+m+"</button>"}).join(" ");
+  var pay=r.paid?'<span class="badge" style="background:var(--ok)">PAID</span> <span class="mut">accepted at '+esc(r.payDesk||"—")+' by '+esc(r.payBy||"—")+(r.payMethod?" · "+esc(r.payMethod):"")+(r.payAt?" · "+esc(fmt(r.payAt)):"")+"</span>"+(STAFF()?' <button class="btn" data-unpay="'+r.id+'" style="padding:4px 10px;font-size:14px">Mark unpaid</button>':""):'<span class="badge" style="background:var(--bad)">UNPAID</span><br>'+(SWPAY()?(r.hasEmail?'<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" class="sm" checked style="width:24px;height:24px"> Send confirmation email</label>':'<div class="mut">No email address on file, so no confirmation email will be sent.</div>')+'<span class="mut">Accept payment at '+esc(ME.desk)+':</span> '+["Cash","Benefit Pay","Paid early"].map(function(m){return'<button class="btn" data-pay="'+r.id+'" data-method="'+m+'" style="padding:8px 14px;margin:2px">'+m+"</button>"}).join(" "):'<span class="mut">Payments are not accepted at desks right now. Send the participant to the payment counter.</span>');
   var gb=r.group==="Other"?'<span class="badge" style="background:var(--bad)">NO GROUP</span>':'<span class="badge" style="background:var(--'+(r.grpOpen?"ok":"bad")+')">GROUP '+esc(r.group)+(r.grpOpen?" · ALLOWED":" · NOT ALLOWED HERE")+"</span>";
   var act;
   var em=STAFF()&&r.paid?'<div class="mut" style="margin:6px 0">Confirmation email: <b>'+(r.hasEmail?(r.emailStatus||"not queued"):"no email address")+"</b> "+(r.hasEmail?'<button class="btn" data-rs="'+r.id+'" style="padding:4px 10px;font-size:14px">Send / resend</button>':"")+"</div>":"";
@@ -189,8 +204,8 @@ function render(list){shown=list;$("res").innerHTML=list.map(function(r,i){
   else if(r.paid&&r.grpOpen)act='<button class="go" data-i="'+i+'">CHECK IN</button>';
   else act='<div class="msg warn">NOT ELIGIBLE FOR CHECK IN<br><span style="font-size:16px">'+(!r.paid?"Payment not received. Accept payment above to enable check-in.":r.group==="Other"?"No age group set. Ask an admin.":"Group "+esc(r.group)+" is not enabled for "+esc(ME.desk)+". Send the participant to the correct desk.")+"</span></div>";
   if(STAFF()&&!r.att)act+='<button class="btn" data-pn="'+i+'" style="width:100%;margin-top:6px">Print slip without check-in (admin)</button>';
-  if(r.att&&!r.sticker)act+='<button class="btn" data-stk="'+i+'" style="width:100%;margin-top:6px">Link drawing-sheet sticker</button>';
-  if(STAFF()&&r.att&&r.sticker)act+='<button class="btn" data-vs="'+r.id+'" style="width:100%;margin-top:6px">Void sticker (replace it)</button>';
+  if(SWSTK()&&r.att&&!r.sticker)act+='<button class="btn" data-stk="'+i+'" style="width:100%;margin-top:6px">Link drawing-sheet sticker</button>';
+  if(SWSTK()&&STAFF()&&r.att&&r.sticker)act+='<button class="btn" data-vs="'+r.id+'" style="width:100%;margin-top:6px">Void sticker (replace it)</button>';
   if(ME.role==="admin")act+='<button class="btn" data-edit="'+i+'" style="width:100%;margin-top:6px">Edit record (admin)</button>';
   return'<div class="card"><div class="name"><b>'+esc(r.first||r.name)+"</b> <b>"+esc(r.last||"")+"</b></div>"+
   '<div style="margin:8px 0"><span class="badge" style="background:var(--'+(r.paid?"ok":"bad")+')">'+(r.paid?"PAID":"NOT PAID")+"</span> "+gb+" "+"</div>"+
@@ -226,7 +241,7 @@ $("res").onclick=async function(e){if(busy)return;var t;
   if(t=e.target.closest("button[data-pay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.pay,status:"Paid",method:t.dataset.method,sendEmail:!!(t.parentNode.querySelector("input.sm")&&t.parentNode.querySelector("input.sm").checked)});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button[data-unpay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.unpay,status:"Unpaid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button.go")){var r=shown[+t.dataset.i];busy=true;
-    try{var code=null;if(SET&&SET.sticker&&SET.sticker.require&&!r.att){code=await stkAsk(r);if(!code){busy=false;return}}
+    try{var code=null;if(SWSTK()&&!r.att){code=await stkAsk(r);if(!code){busy=false;return}}
       var x=await api("/api/checkin",code?{id:r.id,code:code}:{id:r.id});if(code&&x.result==="checked_in")r.sticker=true;
       if(x.result==="checked_in"){say("ok","✔ "+nameOf(r)+" checked in");render([]);$("q").value="";confirmBox(r,x,false);if(localStorage.getItem("bks_print")==="1")slip(r,{at:x.at,desk:x.desk,vol:x.vol,seat:x.seat,grp:x.group})}
       else{confirmBox(r,x,true);await find(last.q,last.m,true)}}
@@ -234,7 +249,7 @@ $("res").onclick=async function(e){if(busy)return;var t;
 /* groups allowed for this login */
 async function loadGroups(){try{var g=await api("/api/groups");
   $("gbar").innerHTML=ME.role==="volunteer"?"<b>"+esc(g.desk)+" can check in:</b> "+(g.allowed.length?g.allowed.map(function(x){return"<span class='badge' style='background:var(--ok)'>Group "+x+"</span>"}).join(" "):"<span class='badge' style='background:var(--bad)'>No groups enabled. Ask an admin or manager.</span>"):"<b>"+esc(ME.role==="admin"?"Admin":"Manager")+":</b> all age groups allowed at every desk. Set desk permissions in Admin."}catch(e){}}
-setInterval(function(){if(!busy&&ME&&!$("p-check").classList.contains("hide")){loadGroups();if(shown.length&&last.q&&!$("editbox").innerHTML)find(last.q,last.m,true)}},4000);
+setInterval(function(){if(!busy&&ME&&!$("p-check").classList.contains("hide")){loadGroups();if(ME.role!=="admin")loadSettings();if(shown.length&&last.q&&!$("editbox").innerHTML)find(last.q,last.m,true)}},4000);
 
 /* scanner */
 $("scanbtn").onclick=function(){
@@ -257,7 +272,7 @@ function scanTo(id,cb){if(scanner){scanner.stop().catch(function(){});scanner=nu
   scanner=new Html5Qrcode(id);scanner.start({facingMode:"environment"},{fps:10,qrbox:250},function(t){scanner.stop().catch(function(){});scanner=null;cb(t)},function(){})
    .catch(function(){scanner=null;alert("Camera unavailable. Camera needs HTTPS and permission.")})}
 /* drawing-sheet sticker linking (inside the check-in box) */
-function stkUI(r){var el=$("stk");
+function stkUI(r){var el=$("stk");if(!SWSTK()){el.innerHTML="";$("cfx").focus();return}
   if(r.sticker){el.innerHTML='<div class="msg ok" style="margin-top:8px">Drawing-sheet sticker linked ✔</div>';$("cfx").focus();return}
   el.innerHTML='<div style="margin-top:10px"><b>Drawing-sheet sticker</b><div class="row"><input id="stkin" placeholder="Scan or type sticker code" autocomplete="off" autocapitalize="characters"><button class="btn pri" id="stkgo" style="flex:0 0 90px">Link</button></div><button class="btn" id="stkscan" style="width:100%;margin-top:6px">Scan sticker with camera</button><div id="reader3" style="width:100%;margin-top:6px"></div><div id="stkmsg"></div></div>';
   var go=async function(){var v=$("stkin").value;if(!v.trim())return;try{await api("/api/fcode/link",{id:r.id,code:v});r.sticker=true;stkUI(r)}catch(e){$("stkmsg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>";$("stkin").value="";$("stkin").focus()}};
@@ -270,17 +285,26 @@ function pzShow(x){var r=x.result;$("pz_res").innerHTML='<div class="card"><div 
   $("pz_save").onclick=async function(){try{await api("/api/prize",{id:r.id,prize:$("pz_sel").value});$("pz_msg").innerHTML='<div class="msg ok">Saved</div>'}catch(e){$("pz_msg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}}}
 $("pz_f").onsubmit=function(e){e.preventDefault();pzFind()};
 $("pz_scan").onclick=function(){scanTo("reader4",function(t){$("pz_in").value=t;pzFind()})};
+/* admin: backup and restore */
+async function bkLoad(){try{var x=await api("/api/backup/status");$("bk_last").textContent=x.last?"Last backup: "+fmt(x.last.at)+" by "+x.last.by:"No backup made yet."}catch(e){}}
+$("bk_go").onclick=async function(){var pw=$("bk_pw").value;if(pw.length<8){$("bk_msg").textContent="Choose a password of at least 8 characters.";return}$("bk_msg").textContent="Preparing backup...";
+  try{var r=await fetch("/api/backup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw})});if(!r.ok){var j=await r.json().catch(function(){return{}});throw new Error(j.error||"Backup failed")}
+    var bl=await r.blob(),nm=(/filename="([^"]+)"/.exec(r.headers.get("Content-Disposition")||"")||[])[1]||"bks-backup.bksbak",a=document.createElement("a");a.href=URL.createObjectURL(bl);a.download=nm;document.body.appendChild(a);a.click();a.remove();
+    $("bk_msg").textContent="Backup downloaded: "+nm+". Keep the file and its password safe.";bkLoad()}catch(e){$("bk_msg").textContent=e.message}};
+$("rs_go").onclick=function(){var f=$("rs_file").files[0],pw=$("rs_pw").value;if(!f||!pw){$("bk_msg").textContent="Choose the backup file and enter its password.";return}
+  if(!confirm("Restore will REPLACE all current data (registrations, payments, check-ins, users, stickers, settings) with the backup, and the app will restart. Continue?"))return;
+  var fr=new FileReader();fr.onload=async function(){try{var x=await api("/api/restore",{password:pw,data:String(fr.result).split(",")[1]});$("bk_msg").textContent="Backup accepted (made "+fmt(x.at)+"). The app is restarting; this page reloads in about 30 seconds.";setTimeout(function(){location.reload()},30000)}catch(e){$("bk_msg").textContent=e.message}};fr.readAsDataURL(f)};
 /* admin: Jotform sync */
 async function jfLoad(){try{var j=await api("/api/jotform/status"),st=j.status;
   $("jf_sum").innerHTML=!j.configured?'<span style="color:var(--bad)">Jotform is not set up on the server (JOTFORM_API_KEY).</span>':"Form "+esc(j.form)+(j.minutes>0?" · auto-sync every "+j.minutes+" min":" · auto-sync off")+"<br>"+(st?(st.ok?"Last sync "+esc(fmt(st.at))+": <b>"+st.inserted+"</b> new, "+st.updated+" updated, "+st.unchanged+" unchanged (of "+st.total+" submissions)":'<span style="color:var(--bad)">Last sync failed: '+esc(st.error)+"</span>"):"Not synced yet")}catch(e){}}
 $("jf_sync").onclick=async function(){$("jf_msg").textContent="Syncing...";try{var x=await api("/api/jotform/sync",{});$("jf_msg").textContent=x.inserted+" new, "+x.updated+" updated.";jfLoad()}catch(e){$("jf_msg").textContent=e.message}};
 $("jf_check").onclick=async function(){$("jf_map").innerHTML="";try{var x=await api("/api/jotform/fields");$("jf_map").innerHTML='<div class="mut" style="margin-top:6px">Form question → field in this software (✔ = the latest submission has a value)</div>'+x.fields.map(function(f){return"<div>"+esc(f.label)+" → <b>"+esc(f.field)+"</b> "+(f.filled?"✔":"(empty)")+"</div>"}).join("")}catch(e){$("jf_msg").textContent=e.message}};
 /* admin: slips, stickers, e-mails */
-async function extrasLoad(){jfLoad();try{var f=await api("/api/fcodes/summary"),m=await api("/api/email/summary");
+async function extrasLoad(){jfLoad();bkLoad();try{var f=await api("/api/fcodes/summary"),m=await api("/api/email/summary");
   $("fc_sum").innerHTML="Codes: <b>"+f.total+"</b> · printed "+f.printed+" · linked "+f.linked+" · free "+f.available+" (not yet printed "+f.unprinted+") · voided "+f.voided;
   $("em_sum").innerHTML=(m.configured?"Sending from <b>"+esc(m.from)+"</b>":'<span style="color:var(--bad)">Email is not set up on the server (GMAIL_USER / GMAIL_APP_PASSWORD).</span>')+"<br>Sent <b>"+m.sent+"</b> · waiting to send "+m.pending+" · failed "+m.failed+" · paid with email but not queued "+m.waiting}catch(e){}}
 function sheetUrl(w){return"/api/fcodes/sheet.pdf?which="+w+($("fc_g").checked?"&guides=1":"")}
-$("sl_go").onclick=function(){window.open("/api/slips.pdf?group="+$("sl_g").value+"&size="+$("sl_s").value)};
+$("sl_go").onclick=function(){window.open("/api/slips.pdf?group="+$("sl_g").value)};
 $("fc_gen").onclick=async function(){try{var x=await api("/api/fcodes/generate",{count:+$("fc_n").value});$("fc_msg").textContent=x.made+" codes generated.";extrasLoad()}catch(e){$("fc_msg").textContent=e.message}};
 $("fc_new").onclick=function(){window.open(sheetUrl("new"))};$("fc_all").onclick=function(){window.open(sheetUrl("all"))};
 $("em_all").onclick=async function(){if(!confirm("Queue a confirmation email for every paid registration that has not been emailed yet?"))return;try{var x=await api("/api/email/queue-all",{});$("em_msg").textContent=x.queued+" emails queued.";extrasLoad()}catch(e){$("em_msg").textContent=e.message}};
@@ -290,24 +314,32 @@ $("em_test").onclick=async function(){try{await api("/api/email/test",{to:$("em_
 
 /* settings (slip, sticker, email text) */
 async function loadSettings(){try{SET=await api("/api/settings");fillSettings()}catch(e){}}
+function SWSTK(){return!!(SET&&SET.switches&&SET.switches.sticker)}
+function SWPAY(){return ME.role!=="volunteer"||!(SET&&SET.switches)||SET.switches.payDesk!==false}
 function perSheet(){var c=+$("st_cols").value||0,r=+$("st_rows").value||0;$("st_per").textContent=c&&r?"= "+(c*r)+" stickers per A4 sheet":""}
 function fillSettings(){if(!SET||!$("sp_title"))return;var p=SET.slip,k=SET.sticker;
+  $("sp_w").value=p.pageW;$("sp_h").value=p.pageH;$("sp_sc").value=Math.round((p.scale||1)*100);$("sp_preset").value=["105x148","148x210","210x297","125x176","176x250","250x353"].indexOf(p.pageW+"x"+p.pageH)>=0?p.pageW+"x"+p.pageH:"";
+  var sw=SET.switches||{};$("sw_pay").checked=sw.payDesk!==false;$("sw_stk").checked=!!sw.sticker;
+  $("pz_off").classList.toggle("hide",SWSTK());$("pz_f").classList.toggle("hide",!SWSTK());$("pz_scan").classList.toggle("hide",!SWSTK());
+  if($("s_paid")){var off=!SWPAY();$("s_paid").disabled=off;$("s_mail").disabled=off;if(off){$("s_paid").checked=false;$("s_mail").checked=false}}
   $("sp_title").value=p.title;$("sp_footer").value=p.footer;$("sp_qr").checked=!!p.qr;
   $("sp_fields").innerHTML=SLIPF.map(function(f){return'<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-sf="'+f[0]+'" style="width:24px;height:24px"'+(p.fields[f[0]]?" checked":"")+"> "+f[1]+"</label>"}).join("");
   $("st_cols").value=k.cols;$("st_rows").value=k.rows;$("st_w").value=k.w;$("st_h").value=k.h;$("st_gx").value=k.gx;$("st_gy").value=k.gy;$("st_title").value=k.title;
-  $("st_qr").checked=!!k.qr;$("st_bc").checked=!!k.barcode;$("st_tx").checked=!!k.text;$("st_req").checked=!!k.require;perSheet();
+  $("st_qr").checked=!!k.qr;$("st_bc").checked=!!k.barcode;$("st_tx").checked=!!k.text;perSheet();
   $("st_note").textContent="Layout: "+k.cols+" × "+k.rows+" = "+(k.cols*k.rows)+" stickers per A4 sheet, "+k.w+" × "+k.h+" mm (change it in Content and layout settings below).";
   if(SET.email){$("em_sub").value=SET.email.subject;$("em_body").value=SET.email.body}}
 async function saveSet(g,v,reset){try{SET[g]=await api("/api/settings",reset?{group:g,reset:true}:{group:g,value:v});fillSettings();$("set_msg").textContent="Saved."}catch(e){$("set_msg").textContent=e.message}}
 ["st_cols","st_rows"].forEach(function(i){$(i).oninput=perSheet});
-$("sp_save").onclick=function(){var f={};document.querySelectorAll("#sp_fields input").forEach(function(c){f[c.dataset.sf]=c.checked});saveSet("slip",{title:$("sp_title").value,footer:$("sp_footer").value,qr:$("sp_qr").checked,fields:f})};
-$("st_save").onclick=function(){saveSet("sticker",{cols:$("st_cols").value,rows:$("st_rows").value,w:$("st_w").value,h:$("st_h").value,gx:$("st_gx").value,gy:$("st_gy").value,title:$("st_title").value,qr:$("st_qr").checked,barcode:$("st_bc").checked,text:$("st_tx").checked,require:$("st_req").checked})};
+$("sp_save").onclick=function(){var f={};document.querySelectorAll("#sp_fields input").forEach(function(c){f[c.dataset.sf]=c.checked});saveSet("slip",{title:$("sp_title").value,footer:$("sp_footer").value,qr:$("sp_qr").checked,pageW:$("sp_w").value,pageH:$("sp_h").value,scale:(+$("sp_sc").value||100)/100,fields:f})};
+$("sp_preset").onchange=function(){if(this.value){var d=this.value.split("x");$("sp_w").value=d[0];$("sp_h").value=d[1]}};
+$("sw_save").onclick=function(){saveSet("switches",{payDesk:$("sw_pay").checked,sticker:$("sw_stk").checked})};
+$("st_save").onclick=function(){saveSet("sticker",{cols:$("st_cols").value,rows:$("st_rows").value,w:$("st_w").value,h:$("st_h").value,gx:$("st_gx").value,gy:$("st_gy").value,title:$("st_title").value,qr:$("st_qr").checked,barcode:$("st_bc").checked,text:$("st_tx").checked})};
 $("em_save").onclick=function(){saveSet("email",{subject:$("em_sub").value,body:$("em_body").value})};
 $("em_reset").onclick=function(){if(confirm("Reset the email text to the default?"))saveSet("email",null,true)};
 
 /* slip printing */
-async function slip(r,a){var b4=localStorage.getItem("bks_psize")==="b4";
-  $("pg").textContent=b4?"@page{size:250mm 353mm;margin:6mm}":"@page{size:176mm 250mm;margin:6mm}";$("slip").className=b4?"b4":"";
+async function slip(r,a){var S0=(SET&&SET.slip)||SLIPDEF,pw=S0.pageW||176,ph=S0.pageH||250;
+  $("pg").textContent="@page{size:"+pw+"mm "+ph+"mm;margin:6mm}";$("slip").className="";$("slip").style.zoom=Math.min(pw/176,ph/250)*(S0.scale||1);
   var nm=nameOf(r),grp="Group "+(r.age||(a&&(a.grp||a.group))||"—"),seat=a&&a.seat?pad(a.seat):"—";
   var SS=(SET&&SET.slip)||SLIPDEF,VAL={group:grp,age:r.ageyrs?r.ageyrs+" years":"",regid:r.regid,cpr:r.cpr,parent:r.parent,mobile:r.mobile,school:r.school,status:a?"CHECKED IN":"NOT CHECKED IN"};
   var rows=SLIPF.filter(function(f){return SS.fields[f[0]]}).map(function(f){return[f[1],VAL[f[0]]]});
@@ -340,6 +372,7 @@ async function dash(){try{var s=await api("/api/stats");
   $("bydesk").innerHTML=Object.keys(s.byDesk).map(function(k){return"<div>"+esc(k)+": "+s.byDesk[k]+"</div>"}).join("")||'<span class="mut">None yet</span>';
   $("paydesk").innerHTML=Object.keys(s.payDesk).map(function(k){return"<div>"+esc(k)+": "+s.payDesk[k]+" payments</div>"}).join("")||'<span class="mut">None yet</span>';
   $("paydesk").innerHTML+=Object.keys(s.payMethod||{}).length?"<div style=\"margin-top:6px\"><b>By method</b></div>"+Object.keys(s.payMethod).map(function(k){return"<div>"+esc(k)+": "+s.payMethod[k]+"</div>"}).join(""):"";
+  $("latestReg").innerHTML="<table>"+(s.latestReg||[]).map(function(l){return"<tr><td>"+esc(l.at?new Date(l.at.replace(" ","T")+"Z").toLocaleString():"")+"</td><td>"+esc(l.name)+"</td><td>"+(/^[1-5]$/.test(l.age)?"G"+l.age:"")+"</td><td>"+esc(l.source)+"</td><td>"+(l.paid?"Paid":"Not paid")+"</td></tr>"}).join("")+"</table>";
   $("latest").innerHTML="<table>"+s.latest.map(function(l){return"<tr><td>"+esc(new Date(l.at).toLocaleTimeString())+"</td><td>"+esc(l.name)+"</td><td>"+esc(l.desk)+"</td><td>"+esc(l.vol)+"</td></tr>"}).join("")+"</table>"}catch(e){}}
 
 /* admin: import */

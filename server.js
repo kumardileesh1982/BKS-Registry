@@ -5,6 +5,22 @@ const { DatabaseSync } = require('node:sqlite');
 const PORT = +process.env.PORT || 3000;
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
 fs.mkdirSync(DATA, { recursive: true });
+{ // a restore scheduled by the admin: swap the restored data in before the database opens
+  const pend = path.join(DATA, 'restore-pending'), old = path.join(DATA, 'before-restore'), FILES = ['bks.db', 'bks.db-wal', 'bks.db-shm', 'secret.key'];
+  if (fs.existsSync(path.join(pend, 'bks.db'))) {
+    try {
+      fs.rmSync(old, { recursive: true, force: true }); fs.mkdirSync(old, { recursive: true });
+      for (const f of FILES) if (fs.existsSync(path.join(DATA, f))) fs.renameSync(path.join(DATA, f), path.join(old, f));
+      fs.copyFileSync(path.join(pend, 'bks.db'), path.join(DATA, 'bks.db'));
+      if (fs.existsSync(path.join(pend, 'secret.key'))) fs.writeFileSync(path.join(DATA, 'secret.key'), fs.readFileSync(path.join(pend, 'secret.key')), { mode: 0o600 });
+      fs.rmSync(pend, { recursive: true, force: true }); console.log('Backup restored. The previous data was kept in ' + old);
+    } catch (e) {
+      console.error('Restore failed, keeping the current data:', e.message);
+      for (const f of FILES) if (!fs.existsSync(path.join(DATA, f)) && fs.existsSync(path.join(old, f))) fs.renameSync(path.join(old, f), path.join(DATA, f));
+      fs.rmSync(pend, { recursive: true, force: true });
+    }
+  }
+}
 const db = new DatabaseSync(path.join(DATA, 'bks.db'));
 db.exec(`pragma journal_mode=wal; pragma busy_timeout=5000; pragma foreign_keys=on;
 create table if not exists users(id integer primary key, username text unique not null, name text not null,
@@ -200,6 +216,7 @@ H['POST /api/pay'] = (q, res, b, s) => {
   const r = db.prepare('select * from regs where id=?').get(+b.id); if (!r) return fail(res, 404, 'Not found');
   if (b.status === 'Paid') {
     if (isPaid(r.paystatus)) return ok(res, { already: true });
+    if (s.role === 'volunteer' && stk && !stk.switches().payDesk) return fail(res, 403, 'Payments are not accepted at desks right now. Send the participant to the payment counter.');
     if (!PM.includes(b.method)) return fail(res, 400, 'Choose the payment method: Cash, Benefit Pay or Paid early');
     db.prepare("update regs set paystatus='Paid',pay_desk=?,pay_by=?,pay_at=?,pay_method=? where id=?").run(s.desk, s.name, nowIso(), b.method, r.id); audit(s.username, 'payment_accepted', (r.regid || r.k) + ' @' + s.desk + ' ' + b.method); if (mail && b.sendEmail !== false) mail.enqueue(r.id);
   } else if (b.status === 'Unpaid') {
@@ -211,6 +228,7 @@ H['POST /api/pay'] = (q, res, b, s) => {
 H['POST /api/spot'] = (q, res, b, s) => {
   const need = ['first', 'last', 'nid', 'mobile', 'gender'].filter(k => !String(b[k] || '').trim());
   if (need.length) return fail(res, 400, 'Required: first name, last name, National ID, mobile, gender');
+  if (b.paidNow && s.role === 'volunteer' && stk && !stk.switches().payDesk) return fail(res, 403, 'Payments are not accepted at desks right now. Register without payment.');
   if (b.paidNow && !PM.includes(b.pay)) return fail(res, 400, 'Choose the payment method: Cash, Benefit Pay or Paid early');
   const sa = ageAsOf(b.dob); if (sa == null) return fail(res, 400, 'Date of birth is required to set the age group');
   if (!groupOf(sa)) return fail(res, 400, `Age ${sa} (as on 10 Dec 2026) is outside age groups 1 to 5 (3 to 17 years). Registration not allowed.`);
@@ -239,6 +257,7 @@ H['GET /api/stats'] = staffOnly((q, res) => {
   const payMethod = {}; rows.filter(r => isPaid(r.paystatus) && r.pay_method).forEach(r => payMethod[r.pay_method] = (payMethod[r.pay_method] || 0) + 1);
   const payDesk = {}; rows.filter(r => r.pay_desk).forEach(r => payDesk[r.pay_desk] = (payDesk[r.pay_desk] || 0) + 1);
   ok(res, { total: rows.length, approved: appr.length, checkedIn: ci.length, paid: rows.filter(r => isPaid(r.paystatus)).length, spot: rows.filter(r => r.source === 'spot').length, byAge, byDesk, payDesk, payMethod, seats: Object.fromEntries(db.prepare('select grp,last from seat_counters').all().map(x => [x.grp, x.last])),
+    latestReg: rows.slice().sort((a, b) => b.id - a.id).slice(0, 15).map(r => ({ name: fullName(r), regid: r.regid, age: r.age, source: r.source, paid: isPaid(r.paystatus), at: r.created })),
     latest: ci.sort((a, b) => b.a_at.localeCompare(a.a_at)).slice(0, 15).map(r => ({ name: fullName(r), at: r.a_at, desk: r.a_desk, vol: r.a_vol })) });
 });
 const HEAD = ['First name', 'Last name', 'Registration ID', 'National ID', 'Excel status', 'Date of birth', 'Age', 'Age group', 'Seat number', 'Gender', 'School', 'WhatsApp', 'Mobile', 'Parent', 'Country', 'Payment method', 'Payment status', 'Payment accepted at desk', 'Payment accepted by', 'Payment time', 'Paid via', 'Attendance', 'Checked in at', 'Check-in desk', 'Check-in volunteer', 'Source'];
@@ -353,7 +372,7 @@ H['POST /api/clear'] = adminOnly((q, res, b, s) => {
   try { db.exec('delete from attendance'); db.exec('delete from seat_counters'); db.exec('update fcodes set reg_id=null,linked_at=null,linked_by=null,linked_desk=null'); db.exec('update regs set prize=null'); if (all) { db.exec('delete from email_log'); db.exec('delete from regs'); } db.exec('commit'); } catch (e) { db.exec('rollback'); throw e; }
   audit(s.username, all ? 'clear_all' : 'clear_checkins', ''); ok(res, {});
 });
-mail = stk = require('./extras')({ db, H, ok, fail, staffOnly, adminOnly, audit, decId, SEL, fullName, nowIso, seatTxt, shape, upsertRow, normId, hashId });
+mail = stk = require('./extras')({ db, H, ok, fail, staffOnly, adminOnly, audit, decId, SEL, fullName, nowIso, seatTxt, shape, upsertRow, normId, hashId, DATA });
 const PUBLIC = new Set(['GET /api/desks', 'POST /api/login']);
 
 http.createServer(async (req, res) => {

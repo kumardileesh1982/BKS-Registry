@@ -1,12 +1,13 @@
 'use strict';
 // BKS SmartCheck extras: confirmation e-mail (Gmail), bulk slip PDF, false-number stickers, prize lookup, reports.
-const crypto = require('crypto');
+const crypto = require('crypto'), fs = require('fs'), path = require('path'), zlib = require('zlib');
+const { DatabaseSync } = require('node:sqlite');
 const PDFDocument = require('pdfkit');
 const bwipjs = require('bwip-js');
 const nodemailer = require('nodemailer');
 
 module.exports = function (c) {
-  const { db, H, ok, fail, staffOnly, adminOnly, audit, decId, SEL, fullName, nowIso, seatTxt, shape, upsertRow, normId, hashId } = c;
+  const { db, H, ok, fail, staffOnly, adminOnly, audit, decId, SEL, fullName, nowIso, seatTxt, shape, upsertRow, normId, hashId, DATA } = c;
   const MM = 72 / 25.4, tx = v => String(v == null ? '' : v).replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '?');
   const GL = { 1: 'Group 1 (3-5 years)', 2: 'Group 2 (6-8 years)', 3: 'Group 3 (9-11 years)', 4: 'Group 4 (12-14 years)', 5: 'Group 5 (15-17 years)' };
   const png = o => bwipjs.toBuffer(o);
@@ -17,25 +18,28 @@ module.exports = function (c) {
     ['cpr', 'CPR', r => (r.nid_last4 ? '*****' + r.nid_last4 : '')], ['parent', 'Parent name', r => r.parent], ['mobile', 'Mobile', r => r.mobile], ['school', 'School', r => r.school], ['status', 'Status', () => 'CHECKED IN']];
   const DEF_BODY = "Dear Parent/Participant,\n\nYour registration for BKS ILLUSTRA Art Competition 2026 is confirmed and your payment has been received.\n\nParticipant: {name}\nRegistration ID: {regid}\nAge group: {group}\nPayment: Paid ({method})\n\nPlease bring the participant's CPR (or passport) and this registration ID to the registration desk on the day.\n\nRegards,\nArt Competition Committee\nBKS Chithrakala Club";
   const DEF = {
-    slip: { title: 'BKS · Registration slip', footer: '© 2026 BKS IT. All rights reserved.', qr: true, fields: { group: true, age: false, regid: true, cpr: true, parent: true, mobile: true, school: false, status: false } },
-    sticker: { cols: 4, rows: 10, w: 52.5, h: 29.7, gx: 0, gy: 0, title: '', qr: true, barcode: true, text: true, require: false },
+    slip: { title: 'BKS · Registration slip', footer: '© 2026 BKS IT. All rights reserved.', qr: true, pageW: 176, pageH: 250, scale: 1, fields: { group: true, age: false, regid: true, cpr: true, parent: true, mobile: true, school: false, status: false } },
+    sticker: { cols: 4, rows: 10, w: 52.5, h: 29.7, gx: 0, gy: 0, title: '', qr: true, barcode: true, text: true },
+    switches: { payDesk: true, sticker: false },
     email: { subject: 'BKS ILLUSTRA 2026 - Registration confirmed ({regid})', body: DEF_BODY } };
   const getSet = g => {
     let v = {}; try { const row = db.prepare('select v from kv where k=?').get(g); if (row) v = JSON.parse(row.v); } catch (e) { v = {}; }
     const d = DEF[g]; return { ...d, ...v, ...(d.fields ? { fields: { ...d.fields, ...(v.fields || {}) } } : {}) };
   };
-  H['GET /api/settings'] = (q, res, b, s) => ok(res, { slip: getSet('slip'), sticker: getSet('sticker'), ...(s.role === 'admin' ? { email: getSet('email') } : {}) });
+  const getSwitches = () => { if (db.prepare("select 1 from kv where k='switches'").get()) return getSet('switches'); return { ...DEF.switches, sticker: !!getSet('sticker').require }; }; // old 'require' setting counts as sticker on
+  H['GET /api/settings'] = (q, res, b, s) => ok(res, { slip: getSet('slip'), sticker: getSet('sticker'), switches: getSwitches(), ...(s.role === 'admin' ? { email: getSet('email') } : {}) });
   H['POST /api/settings'] = adminOnly((q, res, b, s) => {
     const g = b.group; if (!DEF[g]) return fail(res, 400, 'Unknown settings group');
     if (b.reset) { db.prepare('delete from kv where k=?').run(g); audit(s.username, 'settings_reset', g); return ok(res, getSet(g)); }
     const v = b.value || {}, str = (x, n) => String(x == null ? '' : x).slice(0, n), bool = x => x === true || x === 'true', n = (x, lo, hi, d) => { const t = parseFloat(x); return isFinite(t) && t >= lo && t <= hi ? t : d; }, clean = {};
-    if (g === 'slip') { clean.title = str(v.title, 80); clean.footer = str(v.footer, 120); clean.qr = bool(v.qr); clean.fields = {}; SLIP_FIELDS.forEach(f => { clean.fields[f[0]] = bool((v.fields || {})[f[0]]); }); }
+    if (g === 'slip') { clean.title = str(v.title, 80); clean.footer = str(v.footer, 120); clean.qr = bool(v.qr); clean.pageW = n(v.pageW, 60, 500, 176); clean.pageH = n(v.pageH, 80, 700, 250); clean.scale = n(v.scale, 0.5, 2, 1); clean.fields = {}; SLIP_FIELDS.forEach(f => { clean.fields[f[0]] = bool((v.fields || {})[f[0]]); }); }
     else if (g === 'sticker') {
       clean.cols = Math.round(n(v.cols, 1, 8, 4)); clean.rows = Math.round(n(v.rows, 1, 20, 10)); clean.w = n(v.w, 15, 210, 52.5); clean.h = n(v.h, 10, 297, 29.7);
-      clean.gx = n(v.gx, 0, 30, 0); clean.gy = n(v.gy, 0, 30, 0); clean.title = str(v.title, 40); clean.qr = bool(v.qr); clean.barcode = bool(v.barcode); clean.text = bool(v.text); clean.require = bool(v.require);
+      clean.gx = n(v.gx, 0, 30, 0); clean.gy = n(v.gy, 0, 30, 0); clean.title = str(v.title, 40); clean.qr = bool(v.qr); clean.barcode = bool(v.barcode); clean.text = bool(v.text);
       if (!clean.qr && !clean.barcode) return fail(res, 400, 'Keep at least the QR code or the barcode on the sticker');
       if (clean.cols * clean.w + (clean.cols - 1) * clean.gx > 210.5) return fail(res, 400, 'The labels are wider than an A4 sheet (210 mm). Reduce the columns or the label width.');
       if (clean.rows * clean.h + (clean.rows - 1) * clean.gy > 297.5) return fail(res, 400, 'The labels are taller than an A4 sheet (297 mm). Reduce the rows or the label height.');
+    } else if (g === 'switches') { clean.payDesk = bool(v.payDesk); clean.sticker = bool(v.sticker);
     } else { clean.subject = str(v.subject, 200).trim(); clean.body = str(v.body, 5000); if (!clean.subject || !clean.body.trim()) return fail(res, 400, 'Subject and message cannot be empty'); }
     db.prepare('insert into kv(k,v) values(?,?) on conflict(k) do update set v=excluded.v').run(g, JSON.stringify(clean)); audit(s.username, 'settings_save', g); ok(res, getSet(g));
   });
@@ -124,7 +128,8 @@ module.exports = function (c) {
   });
   // used by POST /api/checkin: validates the sticker first, links it inside the check-in transaction
   const prepareLink = (r, raw, s) => {
-    if (!String(raw || '').trim()) return getSet('sticker').require ? { error: 'Scan or enter the drawing-sheet sticker to complete check-in.', status: 400 } : {};
+    if (!getSwitches().sticker) return {}; // sticker linking is turned off: ignore any code
+    if (!String(raw || '').trim()) return { error: 'Scan or enter the drawing-sheet sticker to complete check-in.', status: 400 };
     if (tooMany(s)) return { error: 'Too many wrong codes. Wait 10 minutes.', status: 429 };
     const n = normCode(raw); if (!validCode(n)) { miss(s); return { error: 'Sticker code not valid. Check it or scan again.', status: 400 }; }
     const row = db.prepare('select * from fcodes where code=?').get(n); if (!row) { miss(s); return { error: 'Sticker code not found. It was not generated by this system.', status: 404 }; }
@@ -133,6 +138,7 @@ module.exports = function (c) {
     return { apply: () => { const u = db.prepare('update fcodes set reg_id=?,linked_at=?,linked_by=?,linked_desk=? where code=? and reg_id is null and voided=0').run(r.id, nowIso(), s.name, s.desk, n); if (u.changes === 1) audit(s.username, 'fcode_link', r.regid || String(r.id)); return u.changes === 1; } };
   };
   H['POST /api/fcode/link'] = (q, res, b, s) => {
+    if (!getSwitches().sticker) return fail(res, 403, 'Sticker linking is turned off by the admin.');
     if (tooMany(s)) return fail(res, 429, 'Too many wrong codes. Wait 10 minutes.');
     const r = db.prepare('select id,regid from regs where id=?').get(+b.id); if (!r) return fail(res, 404, 'Participant not found');
     if (!db.prepare('select 1 from attendance where reg_id=?').get(r.id)) return fail(res, 403, 'Check the participant in first');
@@ -147,6 +153,7 @@ module.exports = function (c) {
     audit(s.username, 'fcode_link', r.regid || String(r.id)); ok(res, {});
   };
   H['POST /api/fcode/void'] = staffOnly((q, res, b, s) => {
+    if (!getSwitches().sticker) return fail(res, 403, 'Sticker linking is turned off by the admin.');
     const r = db.prepare('select id,regid from regs where id=?').get(+b.id); if (!r) return fail(res, 404, 'Participant not found');
     const u = db.prepare('update fcodes set voided=1 where reg_id=? and voided=0').run(r.id); if (!u.changes) return fail(res, 404, 'No active sticker for this participant');
     audit(s.username, 'fcode_void', r.regid || String(r.id)); ok(res, {});
@@ -272,24 +279,54 @@ module.exports = function (c) {
   });
   H['GET /api/slips.pdf'] = staffOnly(async (q, res, b, s) => {
     try {
-      const g = q.get('group') || 'all', b4 = q.get('size') === 'b4', size = b4 ? [708.66, 1000.63] : [498.9, 708.66], S = getSet('slip');
+      const g = q.get('group') || 'all', S = getSet('slip'), size = [S.pageW * MM, S.pageH * MM], sc = Math.min(S.pageW / 176, S.pageH / 250) * S.scale;
       if (g !== 'all' && !/^[1-5]$/.test(g)) return fail(res, 400, 'Bad group');
       const rows = db.prepare(SEL + ' where a.at is not null' + (g === 'all' ? '' : ' and a.grp=?') + ' order by a.grp, a.seat').all(...(g === 'all' ? [] : [g]));
       if (!rows.length) return fail(res, 404, 'No checked-in participants for this selection.');
       sendPdf(res, 'slips.pdf'); const doc = new PDFDocument({ autoFirstPage: false, margin: 0 }); doc.pipe(res);
       for (const r of rows) {
-        doc.addPage({ size, margin: 0 }); const W = size[0], m = 36, cw = W - 2 * m; let y = m;
-        doc.fillColor('#000').font('Helvetica-Bold').fontSize(b4 ? 20 : 16).text(tx(S.title), m, y, { width: cw, align: 'center' }); y += b4 ? 44 : 38;
-        doc.fontSize(b4 ? 28 : 22).text(tx(fullName(r)), m, y, { width: cw, align: 'center' }); y += b4 ? 60 : 50;
-        doc.fontSize(b4 ? 20 : 16).text('CHECKED IN', m, y, { width: cw, align: 'center' }); y += 30;
-        doc.fontSize(b4 ? 64 : 48).text('SEAT ' + seatTxt(r.a_seat), m, y, { width: cw, align: 'center' }); y += b4 ? 90 : 70;
-        for (const f of SLIP_FIELDS.filter(f => S.fields[f[0]])) { doc.font('Helvetica').fontSize(b4 ? 14 : 12).fillColor('#555').text(f[1], m, y, { width: cw * 0.35, lineBreak: false }); doc.font('Helvetica-Bold').fillColor('#000').text(tx(f[2](r)) || '-', m + cw * 0.38, y, { width: cw * 0.62, lineBreak: false }); y += b4 ? 28 : 24; }
+        doc.addPage({ size, margin: 0 }); const W = size[0], m = 36 * sc, cw = W - 2 * m; let y = m;
+        doc.fillColor('#000').font('Helvetica-Bold').fontSize(16 * sc).text(tx(S.title), m, y, { width: cw, align: 'center' }); y += 38 * sc;
+        doc.fontSize(22 * sc).text(tx(fullName(r)), m, y, { width: cw, align: 'center' }); y += 50 * sc;
+        doc.fontSize(16 * sc).text('CHECKED IN', m, y, { width: cw, align: 'center' }); y += 30 * sc;
+        doc.fontSize(48 * sc).text('SEAT ' + seatTxt(r.a_seat), m, y, { width: cw, align: 'center' }); y += 70 * sc;
+        for (const f of SLIP_FIELDS.filter(f => S.fields[f[0]])) { doc.font('Helvetica').fontSize(12 * sc).fillColor('#555').text(f[1], m, y, { width: cw * 0.35, lineBreak: false }); doc.font('Helvetica-Bold').fillColor('#000').text(tx(f[2](r)) || '-', m + cw * 0.38, y, { width: cw * 0.62, lineBreak: false }); y += 24 * sc; }
         let cpr = null; try { if (S.qr && r.nid_enc) cpr = decId(r.nid_enc); } catch (e) { cpr = null; }
-        if (cpr) { const q2 = b4 ? 150 : 120; doc.image(await png({ bcid: 'qrcode', text: String(cpr), scale: 8, eclevel: 'M' }), (W - q2) / 2, y + 14, { width: q2, height: q2 }); }
-        doc.font('Helvetica').fontSize(8).fillColor('#777').text(tx(S.footer), m, size[1] - 28, { width: cw, align: 'center', lineBreak: false });
+        if (cpr) { const q2 = Math.max(40, Math.min(120 * sc, size[1] - 40 * sc - (y + 14 * sc))); doc.image(await png({ bcid: 'qrcode', text: String(cpr), scale: 8, eclevel: 'M' }), (W - q2) / 2, y + 14 * sc, { width: q2, height: q2 }); }
+        doc.font('Helvetica').fontSize(8 * sc).fillColor('#777').text(tx(S.footer), m, size[1] - 28 * sc, { width: cw, align: 'center', lineBreak: false });
       }
       audit(s.username, 'slips_pdf', `${rows.length} slips, group ${g}`); doc.end();
     } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message); else res.end(); }
   });
-  return { enqueue, prepareLink };
+  // ---------------- backup to PC (password-protected file) and restore ----------------
+  const MAGIC = Buffer.from('BKSBAK1\n');
+  H['GET /api/backup/status'] = adminOnly((q, res) => { let last = null; try { const r = db.prepare("select v from kv where k='last_backup'").get(); if (r) last = JSON.parse(r.v); } catch (e) { last = null; } ok(res, { last }); });
+  H['POST /api/backup'] = adminOnly((q, res, b, s) => {
+    const pw = String(b.password || ''); if (pw.length < 8) return fail(res, 400, 'Choose a backup password of at least 8 characters.');
+    const tmp = path.join(DATA, 'backup-' + crypto.randomBytes(4).toString('hex') + '.tmp');
+    try {
+      db.exec(`vacuum into '${tmp.replace(/'/g, "''")}'`);
+      const plain = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 1, at: nowIso(), db: fs.readFileSync(tmp).toString('base64'), key: fs.readFileSync(path.join(DATA, 'secret.key'), 'utf8').trim() })));
+      const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12), ci = crypto.createCipheriv('aes-256-gcm', crypto.scryptSync(pw, salt, 32), iv), enc = Buffer.concat([ci.update(plain), ci.final()]), out = Buffer.concat([MAGIC, salt, iv, ci.getAuthTag(), enc]);
+      const stamp = nowIso().replace(/[-:T]/g, '').slice(0, 12);
+      db.prepare('insert into kv(k,v) values(?,?) on conflict(k) do update set v=excluded.v').run('last_backup', JSON.stringify({ at: nowIso(), by: s.name, size: out.length })); audit(s.username, 'backup', String(out.length));
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="bks-backup-${stamp}.bksbak"`, 'Cache-Control': 'no-store' }); res.end(out);
+    } catch (e) { console.error(e); fail(res, 500, 'Backup failed: ' + e.message); } finally { try { fs.unlinkSync(tmp); } catch (e) { /* none */ } }
+  });
+  H['POST /api/restore'] = adminOnly((q, res, b, s) => {
+    try {
+      const buf = Buffer.from(String(b.data || ''), 'base64'); if (buf.length < 60 || !buf.subarray(0, 8).equals(MAGIC)) return fail(res, 400, 'This is not a BKS backup file.');
+      let obj; try { const d = crypto.createDecipheriv('aes-256-gcm', crypto.scryptSync(String(b.password || ''), buf.subarray(8, 24), 32), buf.subarray(24, 36)); d.setAuthTag(buf.subarray(36, 52)); obj = JSON.parse(zlib.gunzipSync(Buffer.concat([d.update(buf.subarray(52)), d.final()])).toString()); }
+      catch (e) { return fail(res, 400, 'Wrong password, or the backup file is damaged.'); }
+      const dbBuf = Buffer.from(String(obj.db || ''), 'base64'); if (dbBuf.subarray(0, 15).toString() !== 'SQLite format 3' || String(obj.key || '').length < 32) return fail(res, 400, 'The backup does not contain valid data.');
+      const dir = path.join(DATA, 'restore-pending'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'bks.db'), dbBuf); fs.writeFileSync(path.join(dir, 'secret.key'), String(obj.key), { mode: 0o600 });
+      const t = new DatabaseSync(path.join(dir, 'bks.db'));
+      try { const ic = Object.values(t.prepare('pragma integrity_check').get())[0], names = t.prepare("select name from sqlite_master where type='table'").all().map(x => x.name); if (ic !== 'ok' || !names.includes('regs') || !names.includes('users')) throw new Error('bad'); }
+      catch (e) { t.close(); fs.rmSync(dir, { recursive: true, force: true }); return fail(res, 400, 'The backup database is damaged or incomplete.'); }
+      t.close(); audit(s.username, 'restore_scheduled', String(obj.at || '')); ok(res, { restarting: true, at: obj.at || '' });
+      setTimeout(() => process.exit(0), 1500); // the host restarts the app, which swaps in the restored data first
+    } catch (e) { console.error(e); fail(res, 500, e.message); }
+  });
+  return { enqueue, prepareLink, switches: getSwitches };
 };
