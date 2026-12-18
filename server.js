@@ -24,6 +24,7 @@ try { db.exec('alter table regs add column nid_enc text'); } catch (e) { /* alre
 try { db.exec('alter table regs add column email text'); } catch (e) { /* already exists */ }
 try { db.exec('alter table regs add column pay_method text'); } catch (e) { /* already exists */ }
 try { db.exec('alter table regs add column prize text'); } catch (e) { /* already exists */ }
+try { db.exec('alter table regs add column jf_updated text'); } catch (e) { /* already exists */ }
 db.exec(`create table if not exists email_log(reg_id integer primary key, to_addr text, status text not null, tries integer not null default 0, err text, at text);
 create table if not exists fcodes(code text primary key, reg_id integer, linked_at text, linked_by text, linked_desk text, voided integer not null default 0, printed_at text);
 create index if not exists i_fc_reg on fcodes(reg_id);`);
@@ -78,6 +79,7 @@ for (const a of db.prepare('select a.reg_id, r.age from attendance a join regs r
 const ok = (res, o = {}, c = 200, h = {}) => { res.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...h }); res.end(JSON.stringify(o)); };
 const fail = (res, c, m, extra) => ok(res, { error: m, ...extra }, c);
 const readBody = req => new Promise((rs, rj) => { let n = 0; const b = []; req.on('data', c => { n += c.length; if (n > 30e6) { rj(new Error('Too large')); req.destroy(); } else b.push(c); }); req.on('end', () => { try { rs(b.length ? JSON.parse(Buffer.concat(b)) : {}); } catch (e) { rj(new Error('Bad JSON')); } }); });
+let stk = null; // sticker helper from extras.js
 let mail = null; // set at the end by extras.js (confirmation e-mail queue)
 const PM = ['Cash', 'Benefit Pay', 'Paid early']; // payment methods accepted at the desk
 const approved = r => /^\s*approved\s*$/i.test(r.status || '');
@@ -179,6 +181,7 @@ H['POST /api/checkin'] = (q, res, b, s) => {
   const g = groupKey(r);
   if (g === 'Other') return fail(res, 403, 'No age group set for this participant. Ask an admin.');
   if (!allowedGroups(s).includes(g)) return fail(res, 403, 'Group ' + g + ' is not enabled for ' + s.desk + '. Send the participant to the correct desk.');
+  const lk = stk ? stk.prepareLink(r, b.code, s) : {}; if (lk.error) return fail(res, lk.status || 400, lk.error);
   const at = nowIso(); let a;
   db.exec('begin immediate');
   try {
@@ -186,6 +189,7 @@ H['POST /api/checkin'] = (q, res, b, s) => {
     if (next > 999) { db.exec('rollback'); return fail(res, 409, 'Group ' + g + ' is FULL: all 999 seats are allocated. No more seats can be issued for this group.'); }
     const ins = db.prepare('insert or ignore into attendance(reg_id,at,desk,vol,grp,seat) values(?,?,?,?,?,?)').run(r.id, at, s.desk, s.name, g, next);
     if (ins.changes === 1) db.prepare('insert into seat_counters(grp,last) values(?,?) on conflict(grp) do update set last=excluded.last').run(g, next);
+    if (ins.changes === 1 && lk.apply && !lk.apply()) { db.exec('rollback'); return fail(res, 409, 'This sticker was just used for someone else. Try another sticker.'); }
     db.exec('commit');
   } catch (e) { try { db.exec('rollback'); } catch (x) { /* already closed */ } throw e; }
   a = db.prepare('select * from attendance where reg_id=?').get(r.id);
@@ -349,7 +353,7 @@ H['POST /api/clear'] = adminOnly((q, res, b, s) => {
   try { db.exec('delete from attendance'); db.exec('delete from seat_counters'); db.exec('update fcodes set reg_id=null,linked_at=null,linked_by=null,linked_desk=null'); db.exec('update regs set prize=null'); if (all) { db.exec('delete from email_log'); db.exec('delete from regs'); } db.exec('commit'); } catch (e) { db.exec('rollback'); throw e; }
   audit(s.username, all ? 'clear_all' : 'clear_checkins', ''); ok(res, {});
 });
-mail = require('./extras')({ db, H, ok, fail, staffOnly, adminOnly, audit, decId, SEL, fullName, nowIso, seatTxt, shape });
+mail = stk = require('./extras')({ db, H, ok, fail, staffOnly, adminOnly, audit, decId, SEL, fullName, nowIso, seatTxt, shape, upsertRow, normId, hashId });
 const PUBLIC = new Set(['GET /api/desks', 'POST /api/login']);
 
 http.createServer(async (req, res) => {

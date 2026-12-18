@@ -96,7 +96,9 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
     <div class="row"><input id="d_name" placeholder="New desk name"><button class="btn" id="d_go" style="flex:0 0 120px">Add desk</button></div>
     <div id="dmsg"></div><div class="sc" id="dtable"></div>
     <h4 style="margin:14px 0 4px;color:var(--pri)">Age groups allowed at each desk</h4><p class="mut">Tick the groups each desk may check in. Admins and managers can check in all groups.</p><div class="sc" id="dmatrix"></div></div>
-    <div class="card"><b>5. Slips, drawing-sheet stickers and emails</b>
+    <div class="card"><b>5. Jotform, slips, stickers and emails</b>
+    <h4 style="margin:10px 0 4px;color:var(--pri)">Jotform registrations</h4><div class="mut" id="jf_sum"></div>
+    <div class="row"><button class="btn pri" id="jf_sync">Sync now</button><button class="btn adminonly" id="jf_check">Check field mapping</button></div><div id="jf_msg" class="mut"></div><div id="jf_map"></div>
     <h4 style="margin:10px 0 4px;color:var(--pri)">Bulk slips (checked-in participants, one page each)</h4>
     <div class="row"><select id="sl_g"><option value="all">All groups</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select><select id="sl_s"><option value="b5">B5</option><option value="b4">B4</option></select><button class="btn pri" id="sl_go">Download slips PDF</button></div>
     <h4 style="margin:14px 0 4px;color:var(--pri)">Drawing-sheet stickers (QR + barcode + code)</h4><div class="mut" id="fc_sum"></div>
@@ -121,6 +123,7 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
     <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_qr" style="width:24px;height:24px"> QR code</label>
     <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_bc" style="width:24px;height:24px"> Barcode</label>
     <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_tx" style="width:24px;height:24px"> Printed code text</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="st_req" style="width:24px;height:24px"> Require a sticker at every check-in</label>
     <button class="btn pri" id="st_save">Save sticker settings</button>
     <h4 style="margin:14px 0 4px;color:var(--pri)">Confirmation email text</h4>
     <input id="em_sub" placeholder="Subject"><textarea id="em_body" rows="11" style="width:100%;margin-top:6px;font:inherit;padding:10px;border:1px solid #bbb;border-radius:10px"></textarea>
@@ -135,6 +138,7 @@ header{align-items:center}#slip .seat{font-size:40pt;font-weight:800;border:3px 
 </main>
 </div>
 <footer>© 2026 BKS IT. All rights reserved.</footer>
+<div id="sq" class="hide" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="max-width:480px;width:100%;background:var(--bg);margin:0"><b>Scan the drawing-sheet sticker</b><div id="sqname" class="mut" style="margin:4px 0 8px"></div><div class="row"><input id="sqin" placeholder="Scan or type sticker code" autocomplete="off" autocapitalize="characters"><button class="btn pri" id="sqgo" style="flex:0 0 100px">Check in</button></div><button class="btn" id="sqscan" style="width:100%;margin-top:6px">Scan with camera</button><div id="reader5" style="width:100%;margin-top:6px"></div><button class="btn" id="sqx" style="width:100%;margin-top:6px">Cancel</button></div></div>
 <div id="cf" class="hide" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="max-width:480px;width:100%;background:var(--bg);margin:0"><div id="cfb"></div><div id="stk"></div><div class="row"><button class="btn pri" id="cfp">Print</button><button class="btn" id="cfx">Close</button></div></div></div>
 <div id="slip"></div>
 
@@ -222,7 +226,8 @@ $("res").onclick=async function(e){if(busy)return;var t;
   if(t=e.target.closest("button[data-pay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.pay,status:"Paid",method:t.dataset.method,sendEmail:!!(t.parentNode.querySelector("input.sm")&&t.parentNode.querySelector("input.sm").checked)});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button[data-unpay]")){busy=true;try{await api("/api/pay",{id:+t.dataset.unpay,status:"Unpaid"});await find(last.q,last.m,true)}catch(x){say("err",x.message)}busy=false;return}
   if(t=e.target.closest("button.go")){var r=shown[+t.dataset.i];busy=true;
-    try{var x=await api("/api/checkin",{id:r.id});
+    try{var code=null;if(SET&&SET.sticker&&SET.sticker.require&&!r.att){code=await stkAsk(r);if(!code){busy=false;return}}
+      var x=await api("/api/checkin",code?{id:r.id,code:code}:{id:r.id});if(code&&x.result==="checked_in")r.sticker=true;
       if(x.result==="checked_in"){say("ok","✔ "+nameOf(r)+" checked in");render([]);$("q").value="";confirmBox(r,x,false);if(localStorage.getItem("bks_print")==="1")slip(r,{at:x.at,desk:x.desk,vol:x.vol,seat:x.seat,grp:x.group})}
       else{confirmBox(r,x,true);await find(last.q,last.m,true)}}
     catch(x){say("err",x.message)}busy=false}};
@@ -240,6 +245,12 @@ $("scanbtn").onclick=function(){
    .catch(function(){scanner=null;$("scanbtn").textContent="Scan QR code";say("err","Camera unavailable. Camera needs HTTPS and permission. Type the National ID instead.")})};
 
 
+/* ask for the sticker before check-in (when required) */
+function stkAsk(r){return new Promise(function(res){var el=$("sq");el.classList.remove("hide");$("sqname").textContent=nameOf(r);$("sqin").value="";
+  function done(v){el.classList.add("hide");if(scanner){scanner.stop().catch(function(){});scanner=null}res(v)}
+  function go(){var v=$("sqin").value.trim();if(v)done(v)}
+  $("sqgo").onclick=go;$("sqin").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();go()}};$("sqx").onclick=function(){done(null)};
+  $("sqscan").onclick=function(){scanTo("reader5",function(t){done(t)})};$("sqin").focus()})}
 /* camera scan into a given element */
 function scanTo(id,cb){if(scanner){scanner.stop().catch(function(){});scanner=null}
   if(!window.Html5Qrcode){alert("Scanner library did not load.");return}
@@ -259,8 +270,13 @@ function pzShow(x){var r=x.result;$("pz_res").innerHTML='<div class="card"><div 
   $("pz_save").onclick=async function(){try{await api("/api/prize",{id:r.id,prize:$("pz_sel").value});$("pz_msg").innerHTML='<div class="msg ok">Saved</div>'}catch(e){$("pz_msg").innerHTML='<div class="msg err">'+esc(e.message)+"</div>"}}}
 $("pz_f").onsubmit=function(e){e.preventDefault();pzFind()};
 $("pz_scan").onclick=function(){scanTo("reader4",function(t){$("pz_in").value=t;pzFind()})};
+/* admin: Jotform sync */
+async function jfLoad(){try{var j=await api("/api/jotform/status"),st=j.status;
+  $("jf_sum").innerHTML=!j.configured?'<span style="color:var(--bad)">Jotform is not set up on the server (JOTFORM_API_KEY).</span>':"Form "+esc(j.form)+(j.minutes>0?" · auto-sync every "+j.minutes+" min":" · auto-sync off")+"<br>"+(st?(st.ok?"Last sync "+esc(fmt(st.at))+": <b>"+st.inserted+"</b> new, "+st.updated+" updated, "+st.unchanged+" unchanged (of "+st.total+" submissions)":'<span style="color:var(--bad)">Last sync failed: '+esc(st.error)+"</span>"):"Not synced yet")}catch(e){}}
+$("jf_sync").onclick=async function(){$("jf_msg").textContent="Syncing...";try{var x=await api("/api/jotform/sync",{});$("jf_msg").textContent=x.inserted+" new, "+x.updated+" updated.";jfLoad()}catch(e){$("jf_msg").textContent=e.message}};
+$("jf_check").onclick=async function(){$("jf_map").innerHTML="";try{var x=await api("/api/jotform/fields");$("jf_map").innerHTML='<div class="mut" style="margin-top:6px">Form question → field in this software (✔ = the latest submission has a value)</div>'+x.fields.map(function(f){return"<div>"+esc(f.label)+" → <b>"+esc(f.field)+"</b> "+(f.filled?"✔":"(empty)")+"</div>"}).join("")}catch(e){$("jf_msg").textContent=e.message}};
 /* admin: slips, stickers, e-mails */
-async function extrasLoad(){try{var f=await api("/api/fcodes/summary"),m=await api("/api/email/summary");
+async function extrasLoad(){jfLoad();try{var f=await api("/api/fcodes/summary"),m=await api("/api/email/summary");
   $("fc_sum").innerHTML="Codes: <b>"+f.total+"</b> · printed "+f.printed+" · linked "+f.linked+" · free "+f.available+" (not yet printed "+f.unprinted+") · voided "+f.voided;
   $("em_sum").innerHTML=(m.configured?"Sending from <b>"+esc(m.from)+"</b>":'<span style="color:var(--bad)">Email is not set up on the server (GMAIL_USER / GMAIL_APP_PASSWORD).</span>')+"<br>Sent <b>"+m.sent+"</b> · waiting to send "+m.pending+" · failed "+m.failed+" · paid with email but not queued "+m.waiting}catch(e){}}
 function sheetUrl(w){return"/api/fcodes/sheet.pdf?which="+w+($("fc_g").checked?"&guides=1":"")}
@@ -279,13 +295,13 @@ function fillSettings(){if(!SET||!$("sp_title"))return;var p=SET.slip,k=SET.stic
   $("sp_title").value=p.title;$("sp_footer").value=p.footer;$("sp_qr").checked=!!p.qr;
   $("sp_fields").innerHTML=SLIPF.map(function(f){return'<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-sf="'+f[0]+'" style="width:24px;height:24px"'+(p.fields[f[0]]?" checked":"")+"> "+f[1]+"</label>"}).join("");
   $("st_cols").value=k.cols;$("st_rows").value=k.rows;$("st_w").value=k.w;$("st_h").value=k.h;$("st_gx").value=k.gx;$("st_gy").value=k.gy;$("st_title").value=k.title;
-  $("st_qr").checked=!!k.qr;$("st_bc").checked=!!k.barcode;$("st_tx").checked=!!k.text;perSheet();
+  $("st_qr").checked=!!k.qr;$("st_bc").checked=!!k.barcode;$("st_tx").checked=!!k.text;$("st_req").checked=!!k.require;perSheet();
   $("st_note").textContent="Layout: "+k.cols+" × "+k.rows+" = "+(k.cols*k.rows)+" stickers per A4 sheet, "+k.w+" × "+k.h+" mm (change it in Content and layout settings below).";
   if(SET.email){$("em_sub").value=SET.email.subject;$("em_body").value=SET.email.body}}
 async function saveSet(g,v,reset){try{SET[g]=await api("/api/settings",reset?{group:g,reset:true}:{group:g,value:v});fillSettings();$("set_msg").textContent="Saved."}catch(e){$("set_msg").textContent=e.message}}
 ["st_cols","st_rows"].forEach(function(i){$(i).oninput=perSheet});
 $("sp_save").onclick=function(){var f={};document.querySelectorAll("#sp_fields input").forEach(function(c){f[c.dataset.sf]=c.checked});saveSet("slip",{title:$("sp_title").value,footer:$("sp_footer").value,qr:$("sp_qr").checked,fields:f})};
-$("st_save").onclick=function(){saveSet("sticker",{cols:$("st_cols").value,rows:$("st_rows").value,w:$("st_w").value,h:$("st_h").value,gx:$("st_gx").value,gy:$("st_gy").value,title:$("st_title").value,qr:$("st_qr").checked,barcode:$("st_bc").checked,text:$("st_tx").checked})};
+$("st_save").onclick=function(){saveSet("sticker",{cols:$("st_cols").value,rows:$("st_rows").value,w:$("st_w").value,h:$("st_h").value,gx:$("st_gx").value,gy:$("st_gy").value,title:$("st_title").value,qr:$("st_qr").checked,barcode:$("st_bc").checked,text:$("st_tx").checked,require:$("st_req").checked})};
 $("em_save").onclick=function(){saveSet("email",{subject:$("em_sub").value,body:$("em_body").value})};
 $("em_reset").onclick=function(){if(confirm("Reset the email text to the default?"))saveSet("email",null,true)};
 
@@ -340,7 +356,7 @@ $("file").onchange=function(){var f=this.files[0];if(!f)return;if(!window.XLSX){
   rd.readAsArrayBuffer(f)};
 
 /* admin: reports */
-var REP=[["x_fcodes","False number report (with names)"],["x_fcodes_judges","False number list for judges (no names)"],["x_prizes","Prize list"],["x_email_failed","Emails not sent"],["all","All"],["checked_in","Checked in"],["pending","Paid, not checked in"],["by_desk","Check-ins by desk"],["by_group","Check-ins by age group (seat order)"],["payments","Payments by desk"],["unpaid","Unpaid"],["spot","Spot registrations"],["duplicates","Duplicate IDs"],["missing_id","Missing ID"]];
+var REP=[["x_fcodes","False number report (with names)"],["x_fcodes_judges","False number list for judges (no names)"],["x_no_sticker","Checked in without a sticker"],["x_prizes","Prize list"],["x_email_failed","Emails not sent"],["all","All"],["checked_in","Checked in"],["pending","Paid, not checked in"],["by_desk","Check-ins by desk"],["by_group","Check-ins by age group (seat order)"],["payments","Payments by desk"],["unpaid","Unpaid"],["spot","Spot registrations"],["duplicates","Duplicate IDs"],["missing_id","Missing ID"]];
 $("reports").innerHTML=REP.map(function(r){return'<div class="card" style="margin:0"><b>'+r[1]+'</b><div class="row"><button class="btn" data-k="'+r[0]+'" data-f="xlsx">Excel</button><button class="btn" data-k="'+r[0]+'" data-f="csv">CSV</button></div></div>'}).join("");
 var repClick=async function(e){var b=e.target.closest("button[data-k]");if(!b)return;
   try{var d=await api((b.dataset.k.indexOf("x_")===0?"/api/export2":"/api/export")+"?kind="+b.dataset.k),aoa=[d.head].concat(d.rows),name="bks-"+b.dataset.k+"-"+new Date().toISOString().slice(0,10),blob;

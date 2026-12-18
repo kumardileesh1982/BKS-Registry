@@ -54,3 +54,14 @@ The email text, the slip content and the sticker content and layout can be edite
 Emails are queued and sent one every 5 seconds. Gmail allows about 500 emails per day.
 
 Note: a stored, encrypted copy of each National ID is kept (key in `secret.key`) so the slip QR can be printed. Back up `secret.key` and do not share it.
+
+## Jotform sync
+
+Registrations are read from Jotform (read-only). Environment variables on Render:
+
+- `JOTFORM_API_KEY` - an API key created in Jotform (Settings -> API) with **Read Access** only
+- `JOTFORM_FORM_ID` - optional, default 263241397006454
+- `JOTFORM_API_URL` - optional, use `https://eu-api.jotform.com` if the Jotform account is in the EU data centre
+- `JOTFORM_SYNC_MINUTES` - optional, default 5 (0 turns automatic sync off)
+
+New submissions are added, and a participant is updated only when their submission was edited in Jotform. Payment, check-in, seat, sticker and prize data are never changed by the sync. A person already imported from Excel is matched by CPR/passport number, so no duplicate is created. Admin -> "Check field mapping" shows which Jotform question goes to which field.
